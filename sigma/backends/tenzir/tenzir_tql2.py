@@ -3,20 +3,23 @@
 
 
 import re
-from typing import ClassVar, Dict, Tuple, Pattern, List, Any, Optional
+from typing import ClassVar, Dict, Tuple, Pattern, List, Any, Optional, Union
 
 from sigma.conversion.state import ConversionState
+from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.rule import SigmaRule
 from sigma.conversion.base import TextQueryBackend
-from sigma.conditions import ConditionItem, ConditionAND, ConditionOR, ConditionNOT
+from sigma.conditions import (
+    ConditionItem,
+    ConditionAND,
+    ConditionOR,
+    ConditionNOT,
+    ConditionFieldEqualsValueExpression,
+)
 from sigma.types import (
     SigmaCompareExpression,
-    SigmaRegularExpression,
     SigmaRegularExpressionFlag,
 )
-
-# from sigma.pipelines.tenzir import # TODO: add pipeline imports or delete this line
-# import sigma
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -29,8 +32,8 @@ class TenzirTQL2Backend(TextQueryBackend):
         "default": "Tenzir TQL2 queries",
     }
     requires_pipeline: bool = (
-        # TODO: does the backend requires that a processing pipeline is provided? 
-        # This information can be used by user interface programs like Sigma CLI 
+        # TODO: does the backend requires that a processing pipeline is provided?
+        # This information can be used by user interface programs like Sigma CLI
         # to warn users about inappropriate usage of the backend.
         False
     )
@@ -57,15 +60,15 @@ class TenzirTQL2Backend(TextQueryBackend):
     # String output
     ## Fields
     ### Quoting
-    field_quote: ClassVar[str] = (
-        "'"  # Character used to quote field characters if field_quote_pattern matches (or not, depending on field_quote_pattern_negation). No field name quoting is done if not set.
-    )
-    field_quote_pattern: ClassVar[Pattern] = re.compile(
-        "^\\w+$"
-    )  # Quote field names if this pattern (doesn't) matches, depending on field_quote_pattern_negation. Field name is always quoted if pattern is not set.
-    field_quote_pattern_negation: ClassVar[bool] = (
-        True  # Negate field_quote_pattern result. Field name is quoted if pattern doesn't matches if set to True (default).
-    )
+    # field_quote: ClassVar[str] = (
+    #     "'"  # Character used to quote field characters if field_quote_pattern matches (or not, depending on field_quote_pattern_negation). No field name quoting is done if not set.
+    # )
+    # field_quote_pattern: ClassVar[Pattern] = re.compile(
+    #     "^\\w+$"
+    # )  # Quote field names if this pattern (doesn't) matches, depending on field_quote_pattern_negation. Field name is always quoted if pattern is not set.
+    # field_quote_pattern_negation: ClassVar[bool] = (
+    #     True  # Negate field_quote_pattern result. Field name is quoted if pattern doesn't matches if set to True (default).
+    # )
 
     ### Escaping
     field_escape: ClassVar[str] = (
@@ -101,7 +104,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # String matching operators. if none is appropriate eq_token is used.
     startswith_expression: ClassVar[str] = "{field} == /{value}.*/"
     endswith_expression: ClassVar[str] = "{field} == /.*{value}/"
-    contains_expression: ClassVar[str] = "{field} ni {value}"
+    contains_expression: ClassVar[str] = "{value} in {field}"
     wildcard_match_expression: ClassVar[str] = (
         "{field} match {value}"  # Special expression if wildcards can't be matched with the eq_token operator
     )
@@ -222,6 +225,20 @@ class TenzirTQL2Backend(TextQueryBackend):
     deferred_only_query: ClassVar[str] = (
         "*"  # String used as query if final query only contains deferred expression
     )
+
+    def convert_condition_field_eq_val_str(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field = string value expressions"""
+        if ".to_lower()" in cond.field:
+            subitem = self.convert_value_str(cond.value[1:-1], state)
+            return (
+                super()
+                .convert_condition_field_eq_val_str(cond, state)
+                .replace(subitem, f"{subitem}.to_lower()")
+            )
+        else:
+            return super().convert_condition_field_eq_val_str(cond, state)
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState

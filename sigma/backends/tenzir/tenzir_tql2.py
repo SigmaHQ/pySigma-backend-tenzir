@@ -44,8 +44,7 @@ class TenzirTQL2Backend(TextQueryBackend):
         ConditionOR,
     )
     group_expression: ClassVar[str] = (
-        # "({expr})"  # Expression for precedence override grouping as format string with {expr} placeholder
-        "{expr}"  # Expression for precedence override grouping as format string with {expr} placeholder
+        "({expr})"  # Expression for precedence override grouping as format string with {expr} placeholder
     )
 
     # Generated query tokens

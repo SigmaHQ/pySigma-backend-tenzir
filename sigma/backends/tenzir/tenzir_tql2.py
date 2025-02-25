@@ -230,7 +230,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions"""
         if ".to_lower()" in cond.field:
-            subitem = self.convert_value_str(cond.value[1:-1], state)
+            subitem = self.convert_value_str(cond.value[1:0], state)
             return (
                 super()
                 .convert_condition_field_eq_val_str(cond, state)

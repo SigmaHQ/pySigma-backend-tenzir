@@ -101,8 +101,8 @@ class TenzirTQL2Backend(TextQueryBackend):
     )
 
     # String matching operators. if none is appropriate eq_token is used.
-    startswith_expression: ClassVar[str] = "{field} == /{value}.*/"
-    endswith_expression: ClassVar[str] = "{field} == /.*{value}/"
+    startswith_expression: ClassVar[str] = "{field}.starts_with({value})"
+    endswith_expression: ClassVar[str] = "{field}.ends_with({value})"
     contains_expression: ClassVar[str] = "{value} in {field}"
     wildcard_match_expression: ClassVar[str] = (
         "{field} match {value}"  # Special expression if wildcards can't be matched with the eq_token operator

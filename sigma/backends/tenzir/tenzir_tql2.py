@@ -227,11 +227,18 @@ class TenzirTQL2Backend(TextQueryBackend):
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions"""
         if ".to_lower()" in cond.field:
-            subitem = self.convert_value_str(cond.value[1:0], state)
+            for c in cond.value.s:
+                if c == SpecialChars.WILDCARD_MULTI:
+                    continue
+                else:
+                    subitem = c
             return (
                 super()
                 .convert_condition_field_eq_val_str(cond, state)
-                .replace(subitem, f"{subitem}.to_lower()")
+                .replace(
+                    f"{self.str_quote}{subitem}{self.str_quote}",
+                    f"{self.str_quote}{subitem}{self.str_quote}.to_lower()",
+                )
             )
         else:
             return super().convert_condition_field_eq_val_str(cond, state)

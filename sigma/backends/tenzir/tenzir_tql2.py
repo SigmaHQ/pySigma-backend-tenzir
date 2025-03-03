@@ -16,10 +16,7 @@ from sigma.conditions import (
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
 )
-from sigma.types import (
-    SigmaCompareExpression,
-    SigmaRegularExpressionFlag,
-)
+from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SpecialChars
 
 
 class TenzirTQL2Backend(TextQueryBackend):

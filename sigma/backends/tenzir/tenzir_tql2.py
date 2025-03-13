@@ -109,7 +109,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
-    re_expression: ClassVar[str] = "{field} == /{regex}/"
+    re_expression: ClassVar[str] = "{field}.match_regex(\"{regex}\")"
     re_escape_char: ClassVar[str] = (
         "\\"  # Character used for escaping in regular expressions
     )

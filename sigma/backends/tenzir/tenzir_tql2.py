@@ -232,6 +232,8 @@ class TenzirTQL2Backend(TextQueryBackend):
                     continue
                 else:
                     subitem = c
+                    if "\\" in subitem:
+                        subitem = subitem.replace("\\", "\\\\")
             return (
                 super()
                 .convert_condition_field_eq_val_str(cond, state)

@@ -37,8 +37,8 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     precedence: ClassVar[Tuple[ConditionItem, ConditionItem, ConditionItem]] = (
         ConditionNOT,
-        ConditionAND,
         ConditionOR,
+        ConditionAND,
     )
     group_expression: ClassVar[str] = (
         "({expr})"  # Expression for precedence override grouping as format string with {expr} placeholder

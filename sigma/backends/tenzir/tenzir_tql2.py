@@ -17,6 +17,7 @@ from sigma.conditions import (
     ConditionFieldEqualsValueExpression,
 )
 from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SpecialChars
+from sigma.correlations import SigmaCorrelationType
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -210,6 +211,85 @@ class TenzirTQL2Backend(TextQueryBackend):
     unbound_value_re_expression: ClassVar[str] = (
         "_=~{value}"  # Expression for regular expression not bound to a field as format string with placeholder {value} and {flag_x} as described for re_expression
     )
+
+    # Correlations
+    correlation_methods: ClassVar[Dict[str, str]] = {
+        "stats": "Correlation with 'every' command",
+    }
+    default_correlation_method: ClassVar[str] = "stats"
+    default_correlation_query: ClassVar[Dict[str, str]] = {
+        "stats": "{search}\n{aggregate}\n{condition}"
+    }
+    temporal_correlation_query: ClassVar[Dict[str, str]] = {
+        "stats": "{search}\n{typing}\n{aggregate}\n{condition}"
+    }
+
+    correlation_search_single_rule_expression: ClassVar[str] = "{query}"
+    correlation_search_multi_rule_expression: ClassVar[str] = "{queries}"
+    correlation_search_multi_rule_query_expression: ClassVar[str] = "({query})"
+    correlation_search_multi_rule_query_expression_joiner: ClassVar[str] = " or "
+
+    typing_expression: ClassVar[str] = "| eval event_type=case({queries})"
+    typing_rule_query_expression: ClassVar[str] = '{query}, "{ruleid}"'
+    typing_rule_query_expression_joiner: ClassVar[str] = ", "
+
+    # not yet supported for tenzir because all queries from correlated rules are combined into one query.
+    # correlation_search_field_normalization_expression: ClassVar[str] = " | rename {field} as {alias}"
+    # correlation_search_field_normalization_expression_joiner: ClassVar[str] = ""
+
+    event_count_aggregation_expression: ClassVar[Dict[str, str]] = {
+        "stats": """
+every {timespan} {{
+  ts = round(time, {timespan})
+  // so it should be
+  // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
+
+  // so it comes from sigma
+  summarize ts, event_count=count_distinct({field}){groupby}
+}}
+"""
+    }
+    value_count_aggregation_expression: ClassVar[Dict[str, str]] = {
+        "stats": """
+every {timespan} {{
+  ts = round(time, {timespan})
+  // so it should be
+  // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
+  summarize ts, event_count=count_distinct({field}){groupby}
+}}
+"""
+    }
+    temporal_aggregation_expression: ClassVar[Dict[str, str]] = {
+        "stats": "| eval timebucket=date_trunc({timespan}, @timestamp) | stats event_type_count=count_distinct(event_type){groupby}"
+    }
+
+    timespan_mapping: ClassVar[Dict[str, str]] = {
+        "s": "s",
+        "m": "min",
+        "h": "h",
+        "d": "d",
+        "w": "w",
+        "M": "*30d",
+        "y": "y",
+    }
+
+    referenced_rules_expression: ClassVar[Dict[str, str]] = {"stats": "{ruleid}"}
+    referenced_rules_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ","}
+
+    groupby_expression_nofield: ClassVar = {"stats": " "}
+    groupby_expression: ClassVar[Dict[str, str]] = {"stats": "{fields}"}
+    groupby_field_expression: ClassVar[Dict[str, str]] = {"stats": ", {field}"}
+    groupby_field_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ""}
+
+    event_count_condition_expression: ClassVar[Dict[str, str]] = {
+        "stats": "where event_count {op} {count}"
+    }
+    value_count_condition_expression: ClassVar[Dict[str, str]] = {
+        "stats": "where {field} {op} {count}"
+    }
+    temporal_condition_expression: ClassVar[Dict[str, str]] = {
+        "stats": "where event_type_count {op} {count}"
+    }
 
     # Query finalization: appending and concatenating deferred query part
     deferred_start: ClassVar[str] = (

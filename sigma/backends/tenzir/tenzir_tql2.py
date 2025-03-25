@@ -245,7 +245,7 @@ every {timespan} {{
   // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
 
   // so it comes from sigma
-  summarize ts, event_count=count_distinct({field}){groupby}
+  summarize ts, event_count=count_distinct({field}), {groupby}
 }}
 """
     }
@@ -255,7 +255,7 @@ every {timespan} {{
   ts = round(time, {timespan})
   // so it should be
   // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
-  summarize ts, event_count=count_distinct({field}){groupby}
+  summarize ts, aggr_field=distinct({field}){groupby}
 }}
 """
     }
@@ -278,14 +278,14 @@ every {timespan} {{
 
     groupby_expression_nofield: ClassVar = {"stats": " "}
     groupby_expression: ClassVar[Dict[str, str]] = {"stats": "{fields}"}
-    groupby_field_expression: ClassVar[Dict[str, str]] = {"stats": ", {field}"}
-    groupby_field_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ""}
+    groupby_field_expression: ClassVar[Dict[str, str]] = {"stats": "{field}"}
+    groupby_field_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ", "}
 
     event_count_condition_expression: ClassVar[Dict[str, str]] = {
         "stats": "where event_count {op} {count}"
     }
     value_count_condition_expression: ClassVar[Dict[str, str]] = {
-        "stats": "where {field} {op} {count}"
+        "stats": "where length(aggr_field) {op} {count}"
     }
     temporal_condition_expression: ClassVar[Dict[str, str]] = {
         "stats": "where event_type_count {op} {count}"

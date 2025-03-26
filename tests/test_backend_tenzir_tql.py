@@ -1,5 +1,5 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 import pytest
 from sigma.collection import SigmaCollection

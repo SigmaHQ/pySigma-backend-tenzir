@@ -23,4 +23,4 @@ This backend is currently maintained by:
 
 # Copyright
 
-Copyright (c) 2024 DCSO GmbH
+Copyright (c) 2024,2025 DCSO GmbH

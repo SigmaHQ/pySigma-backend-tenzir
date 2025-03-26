@@ -261,3 +261,24 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
         )
         == ['where fieldA.to_lower() == "c:\\\\test\\\\test.exe".to_lower()']
     )
+
+def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: 12345
+                    fieldB: '67890'
+                condition: sel
+        """
+            )
+        )
+        == ['where fieldA == 12345 and fieldB == 67890']
+    )

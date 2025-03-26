@@ -229,7 +229,7 @@ class TenzirTQL2Backend(TextQueryBackend):
         if ".to_lower()" in cond.field:
             for c in cond.value.s:
                 if c == SpecialChars.WILDCARD_MULTI:
-                    continue
+                    continue  # pragma: no cover
                 else:
                     subitem = c
                     if "\\" in subitem:
@@ -240,6 +240,15 @@ class TenzirTQL2Backend(TextQueryBackend):
                 .replace(
                     f"{self.str_quote}{subitem}{self.str_quote}",
                     f"{self.str_quote}{subitem}{self.str_quote}.to_lower()",
+                )
+            )
+        elif isinstance(cond.value.s[0], str) and cond.value.s[0].isdigit():
+            return (
+                super()
+                .convert_condition_field_eq_val_str(cond, state)
+                .replace(
+                    f"{self.str_quote}{cond.value.s[0]}{self.str_quote}",
+                    f"{cond.value.s[0]}",
                 )
             )
         else:

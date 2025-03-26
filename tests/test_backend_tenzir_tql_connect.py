@@ -1,5 +1,5 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 import pytest
 from pathlib import Path
@@ -21,9 +21,6 @@ def tenzir_available_test():
 
 
 @pytest.fixture(scope="class", name="prepare_tenzir_data")
-@pytest.mark.skipif(
-    tenzir_available_test is False, reason="Tenzir not available... Skipping tests..."
-)
 def fixture_prepare_test_data(tmp_path_factory):
     if tenzir_available_test():
         test_data = [
@@ -312,7 +309,7 @@ class TestTenzirTQLConnect:
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=2, testdata=prepare_tenzir_data)
 
-    # Deactivated Test: 
+    # Deactivated Test:
     # ToDo: Do not quote if is_ip(value)
     # If value is an IP address the backend should NOT quote them
     # like it does with normal strings.

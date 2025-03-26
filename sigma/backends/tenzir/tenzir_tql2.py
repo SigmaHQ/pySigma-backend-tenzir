@@ -1,5 +1,5 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 
 import re
@@ -37,8 +37,8 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     precedence: ClassVar[Tuple[ConditionItem, ConditionItem, ConditionItem]] = (
         ConditionNOT,
-        ConditionOR,
         ConditionAND,
+        ConditionOR,
     )
     group_expression: ClassVar[str] = (
         "({expr})"  # Expression for precedence override grouping as format string with {expr} placeholder
@@ -100,7 +100,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # String matching operators. if none is appropriate eq_token is used.
     startswith_expression: ClassVar[str] = "{field}.starts_with({value})"
     endswith_expression: ClassVar[str] = "{field}.ends_with({value})"
-    contains_expression: ClassVar[str] = "{value} in {field}"
+    contains_expression: ClassVar[str] = "{field} in {value}"
     wildcard_match_expression: ClassVar[str] = (
         "{field} match {value}"  # Special expression if wildcards can't be matched with the eq_token operator
     )
@@ -109,7 +109,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
-    re_expression: ClassVar[str] = "{field}.match_regex(\"{regex}\")"
+    re_expression: ClassVar[str] = '{field}.match_regex("{regex}")'
     re_escape_char: ClassVar[str] = (
         "\\"  # Character used for escaping in regular expressions
     )
@@ -163,11 +163,11 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     # Expression for comparing two event fields
     field_equals_field_expression: ClassVar[Optional[str]] = (
-        None  # Field comparison expression with the placeholders {field1} and {field2} corresponding to left field and right value side of Sigma detection item
+        "{field1} == {field2}"  # Field comparison expression with the placeholders {field1} and {field2} corresponding to left field and right value side of Sigma detection item
     )
     field_equals_field_escaping_quoting: Tuple[bool, bool] = (
-        True,
-        True,
+        False,
+        False,
     )  # If regular field-escaping/quoting is applied to field1 and field2. A custom escaping/quoting can be implemented in the convert_condition_field_eq_field_escape_and_quote method.
 
     # Null/None expressions

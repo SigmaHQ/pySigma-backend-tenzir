@@ -1,8 +1,8 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 import re
-from typing import ClassVar, Dict, Tuple, Pattern, List, Any, Optional
+from typing import ClassVar, Dict, Tuple, Pattern, List, Optional
 
 from sigma.conversion.state import ConversionState
 from sigma.rule import SigmaRule
@@ -10,8 +10,8 @@ from sigma.conversion.base import TextQueryBackend
 from sigma.conditions import ConditionItem, ConditionAND, ConditionOR, ConditionNOT
 from sigma.types import (
     SigmaCompareExpression,
-    SigmaRegularExpression,
     SigmaRegularExpressionFlag,
+    CompareOperators
 )
 
 
@@ -31,7 +31,7 @@ class TenzirTQLBackend(TextQueryBackend):
         False
     )
 
-    precedence: ClassVar[Tuple[ConditionItem, ConditionItem, ConditionItem]] = (
+    precedence: ClassVar[Tuple[type[ConditionItem], type[ConditionItem], type[ConditionItem]]] = (
         ConditionNOT,
         ConditionAND,
         ConditionOR,
@@ -86,10 +86,10 @@ class TenzirTQLBackend(TextQueryBackend):
         "\\"  # Characters quoted in addition to wildcards and string quote
     )
     filter_chars: ClassVar[str] = ""  # Characters filtered
-    bool_values: ClassVar[Dict[bool, str]] = (
+    bool_values: ClassVar[Dict[bool, Optional[str]]] = (
         {  # Values to which boolean values are mapped.
             True: "true",
-            False: "false",
+            False: "false"
         }
     )
 
@@ -150,11 +150,11 @@ class TenzirTQLBackend(TextQueryBackend):
         "{field}{operator}{value}"  # Compare operation query as format string with placeholders {field}, {operator} and {value}
     )
     # Mapping between CompareOperators elements and strings used as replacement for {operator} in compare_op_expression
-    compare_operators: ClassVar[Dict[SigmaCompareExpression.CompareOperators, str]] = {
-        SigmaCompareExpression.CompareOperators.LT: "<",
-        SigmaCompareExpression.CompareOperators.LTE: "<=",
-        SigmaCompareExpression.CompareOperators.GT: ">",
-        SigmaCompareExpression.CompareOperators.GTE: ">=",
+    compare_operators: ClassVar[Dict[CompareOperators, str]] = {
+        CompareOperators.LT: "<",
+        CompareOperators.LTE: "<=",
+        CompareOperators.GT: ">",
+        CompareOperators.GTE: ">=",
     }
 
     # Expression for comparing two event fields
@@ -181,7 +181,7 @@ class TenzirTQLBackend(TextQueryBackend):
 
     # Field value in list, e.g. "field in (value list)" or "field containsall (value list)"
     convert_or_as_in: ClassVar[bool] = True  # Convert OR as in-expression
-    convert_and_as_in: ClassVar[bool] = True  # Convert AND as in-expression
+    convert_and_as_in: ClassVar[bool] = False  # Convert AND as in-expression
     in_expressions_allow_wildcards: ClassVar[bool] = (
         True  # Values in list can contain wildcards. If set to False (default) only plain values are converted into in-expressions.
     )
@@ -223,8 +223,8 @@ class TenzirTQLBackend(TextQueryBackend):
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
-    ) -> Dict:
+    ) -> str:
         return f"where {query}"
 
-    def finalize_output_default(self, queries: List[Dict]) -> Dict:
+    def finalize_output_default(self, queries: List[Dict]) -> List:
         return list(queries)

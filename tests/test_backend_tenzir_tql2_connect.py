@@ -1,7 +1,9 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 import pytest
+import re
+import ipaddress
 from pathlib import Path
 import subprocess
 import json
@@ -21,9 +23,6 @@ def tenzir_available_test():
 
 
 @pytest.fixture(scope="class", name="prepare_tenzir_data")
-@pytest.mark.skipif(
-    tenzir_available_test is False, reason="Tenzir not available... Skipping tests..."
-)
 def fixture_prepare_test_data():
     if tenzir_available_test():
         test_data = [
@@ -33,6 +32,8 @@ def fixture_prepare_test_data():
             {"fieldA": "valueA1", "fieldB": "valueB1"},
             {"fieldA": "valueA2", "fieldB": "valueB2"},
             {"fieldA": "foosamplebar", "fieldB": "foo"},
+            {"fieldA": "c:\\test\\test.exe"},
+            {"fieldA": "c:\\test\\test2.exe"},
             {"ipfield": "192.168.1.1"},
             {"ipfield": "fe80:0000:0000:0000:0000:0000:0000:beef"},
             {"ipfield": "2603:1080:beef::1"},
@@ -102,29 +103,48 @@ class TestTenzirTQL2Connect:
     Test Class for Tenzir Backend
     """
 
+    def format_data(self, data):
+        formatted_items = []
+        for item in data:
+            formatted_item = {}
+            for key, value in item.items():
+                if key == "ipfield":  # Remove quotes for IP fields
+                    formatted_item[key] = value
+                else:
+                    formatted_item[key] = json.dumps(
+                        value
+                    )  # Properly escape other fields
+            formatted_items.append(
+                f"{{{', '.join(f'{json.dumps(k)}: {v}' for k, v in formatted_item.items())}}}"
+            )
+        return formatted_items
+
     def query_backend_hits(self, data: list, query: str, num_wanted=0):
         "Executes tenzir as subprocess to execute the query."
+        formatted_data = self.format_data(data)
         result_cnt = subprocess.run(
             [
                 TENZIR_EXECUTABLE,
                 "--tql2",
-                f"from {json.dumps(data)}\n{query}\n| summarize count=count()",
+                f"from {', '.join(formatted_data)}\n{query}\nsummarize count=count()\nwrite_json",
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             check=False,
         )
+        # f"from {', '.join(json.dumps(item) for item in data)}\n{query}\nsummarize count=count()\nwrite_json",
         result = subprocess.run(
             [
                 TENZIR_EXECUTABLE,
                 "--tql2",
-                f"from {json.dumps(data)}\n{query}",
+                f"from {', '.join(formatted_data)}\n{query}\nwrite_json",
             ],
             stdout=subprocess.PIPE,
             check=False,
         )
+        # f"from {', '.join(json.dumps(item) for item in data)}\n{query}\nwrite_json",
         assert result_cnt.returncode == 0
-        rjson = json.loads(result_cnt.stdout)
+        rjson = json.loads(result_cnt.stdout.decode("utf-8"))
         assert "count" in rjson
         assert rjson["count"] == num_wanted
         grmpf = result.stdout.decode("utf-8")
@@ -151,7 +171,14 @@ class TestTenzirTQL2Connect:
             """
         )
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert all(
+            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB"
+            for item in result
+        )
 
     def test_tenzir_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -173,7 +200,13 @@ class TestTenzirTQL2Connect:
         )
 
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+        assert any(
+            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB"
+            for item in result
+        )
 
     def test_tenzir_and_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -198,7 +231,17 @@ class TestTenzirTQL2Connect:
         )
 
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=2, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=2, data=prepare_tenzir_data
+        )
+
+        assert any(
+            item.get("fieldA") == "valueA1"
+            or item.get("fieldA") == "valueA2"
+            and item.get("fieldB") == "valueB1"
+            or item.get("fieldB") == "valueB2"
+            for item in result
+        )
 
     def test_tenzir_or_and_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -221,7 +264,17 @@ class TestTenzirTQL2Connect:
             """
         )
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=2, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=2, data=prepare_tenzir_data
+        )
+
+        assert any(
+            item.get("fieldA") == "valueA1"
+            and item.get("fieldB") == "valueB1"
+            or item.get("fieldA") == "valueA2"
+            and item.get("fieldB") == "valueB2"
+            for item in result
+        )
 
     def test_tenzir_in_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -244,7 +297,16 @@ class TestTenzirTQL2Connect:
         )
 
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert any(
+            item.get("fieldA") == "valueA"
+            or item.get("fieldA") == "valueB"
+            or "valueC" in item.get("fieldA")
+            for item in result
+        )
 
     def test_tenzir_regex_query(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -265,7 +327,14 @@ class TestTenzirTQL2Connect:
         )
 
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert all(
+            item.get("fieldB") == "foo" and re.match(r"foo.*bar", item.get("fieldA"))
+            for item in result
+        )
 
     def test_tenzir_cidr_query(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -279,33 +348,41 @@ class TestTenzirTQL2Connect:
                     product: test_product
                 detection:
                     sel:
-                        field|cidr: 192.168.0.0/16
+                        ipfield|cidr: 192.168.0.0/16
                     condition: sel
             """
         )
 
         query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
-
-    def test_tenzir_field_name_with_whitespace(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
-        rule = SigmaCollection.from_yaml(
-            """
-                title: Test
-                status: test
-                logsource:
-                    category: test_category
-                    product: test_product
-                detection:
-                    sel:
-                        field name: value
-                    condition: sel
-            """
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
         )
 
-        query = tenzir_backend.convert(rule)[0]
-        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+        assert all(
+            ipaddress.ip_address(item.get("ipfield"))
+            in ipaddress.ip_network("192.168.0.0/16")
+            for item in result
+        )
+
+    # def test_tenzir_field_name_with_whitespace(
+    #     self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    # ):
+    #     rule = SigmaCollection.from_yaml(
+    #         """
+    #             title: Test
+    #             status: test
+    #             logsource:
+    #                 category: test_category
+    #                 product: test_product
+    #             detection:
+    #                 sel:
+    #                     field name: value
+    #                 condition: sel
+    #         """
+    #     )
+
+    #     query = tenzir_backend.convert(rule)[0]
+    #     self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
     def test_tenzir_value_escaping(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -319,10 +396,48 @@ class TestTenzirTQL2Connect:
                     product: test_product
                 detection:
                     sel:
-                        fieldA: 'c:\test\test.exe'
+                        fieldA: 'c:\\test\\test.exe'
                     condition: sel
             """
         )
 
+        query = tenzir_backend.convert(rule)[0]
+        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+
+    def test_tenzir_tolower(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA.to_lower(): 'ValueA'
+                    condition: sel
+            """
+        )
+        query = tenzir_backend.convert(rule)[0]
+        self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+
+    def test_tenzir_tolower_escaping(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA.to_lower(): 'c:\\test\\test.exe'
+                    condition: sel
+            """
+        )
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)

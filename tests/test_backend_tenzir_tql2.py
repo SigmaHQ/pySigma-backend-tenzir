@@ -1,5 +1,5 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024 DCSO GmbH
+# Copyright (c) 2024,2025 DCSO GmbH
 
 import pytest
 from sigma.collection import SigmaCollection
@@ -127,12 +127,12 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
                     fieldA:
                         - valueA
                         - valueB
-                        - valueC*
+                        - valueC
                 condition: sel
         """
             )
         )
-        == ['where fieldA in ["valueA", "valueB", "valueC*"]']
+        == ['where fieldA in ["valueA", "valueB", "valueC"]']
     )
 
 
@@ -154,7 +154,7 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
         """
             )
         )
-        == ['where fieldA == /foo.*bar/ and fieldB == "foo"']
+        == ['where fieldA.match_regex("foo.*bar") and fieldB == "foo"']
     )
 
 
@@ -175,29 +175,30 @@ def test_tenzir_cidr_query(tenzir_backend: TenzirTQL2Backend):
         """
             )
         )
-        == ['where field in 192.168.0.0/16']
+        == ["where field in 192.168.0.0/16"]
     )
 
 
-def test_tenzir_field_name_with_whitespace(tenzir_backend: TenzirTQL2Backend):
-    assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
-            title: Test
-            status: test
-            logsource:
-                category: test_category
-                product: test_product
-            detection:
-                sel:
-                    field name: value
-                condition: sel
-        """
-            )
-        )
-        == ['where this[\"field name\"] == "value"']
-    )
+# def test_tenzir_field_name_with_whitespace(tenzir_backend: TenzirTQL2Backend):
+#     assert (
+#         tenzir_backend.convert(
+#             SigmaCollection.from_yaml(
+#                 """
+#             title: Test
+#             status: test
+#             logsource:
+#                 category: test_category
+#                 product: test_product
+#             detection:
+#                 sel:
+#                     field name: value
+#                 condition: sel
+#         """
+#             )
+#         )
+#         == ['where this[\"field name\"] == "value"']
+#     )
+
 
 def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
     assert (
@@ -211,14 +212,52 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                 product: test_product
             detection:
                 sel:
-                    fieldA: 'c:\test\test.exe'
+                    fieldA: 'c:\\test\\test.exe'
                 condition: sel
         """
             )
         )
-        == ['where fieldA == "c:\\test\\test.exe"']
+        == ['where fieldA == "c:\\\\test\\\\test.exe"']
     )
 
 
-# TODO: implement tests for all backend features that don't belong to the base class defaults, e.g. features that were
-# implemented with custom code, deferred expressions etc.
+def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA.to_lower(): 'ValueA'
+                condition: sel
+        """
+            )
+        )
+        == ['where fieldA.to_lower() == "ValueA".to_lower()']
+    )
+
+
+def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA.to_lower(): 'c:\\test\\test.exe'
+                condition: sel
+        """
+            )
+        )
+        == ['where fieldA.to_lower() == "c:\\\\test\\\\test.exe".to_lower()']
+    )

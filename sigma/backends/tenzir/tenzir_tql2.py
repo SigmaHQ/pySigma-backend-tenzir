@@ -241,10 +241,6 @@ class TenzirTQL2Backend(TextQueryBackend):
         "stats": """
 every {timespan} {{
   ts = round(time, {timespan})
-  // so it should be
-  // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
-
-  // so it comes from sigma
   summarize ts, event_count=count_distinct({field}), {groupby}
 }}
 """
@@ -253,8 +249,6 @@ every {timespan} {{
         "stats": """
 every {timespan} {{
   ts = round(time, {timespan})
-  // so it should be
-  // summarize ts, user = actor.user.name, commands = distinct(process.cmd_line), command_count = count_distinct(process.cmd_line), affected_host = device.hostname, start_time = min(time), end_time = max(time), count=count()
   summarize ts, aggr_field=distinct({field}){groupby}
 }}
 """

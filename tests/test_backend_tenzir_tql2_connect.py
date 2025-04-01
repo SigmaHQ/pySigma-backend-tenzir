@@ -34,6 +34,9 @@ def fixture_prepare_test_data():
             {"fieldA": "foosamplebar", "fieldB": "foo"},
             {"fieldA": "c:\\test\\test.exe"},
             {"fieldA": "c:\\test\\test2.exe"},
+            {"fieldA": "-parameter"},
+            {"fieldA": "-not_to_be_found"},
+            {"fieldA": "-"},
             {"ipfield": "192.168.1.1"},
             {"ipfield": "fe80:0000:0000:0000:0000:0000:0000:beef"},
             {"ipfield": "2603:1080:beef::1"},
@@ -276,7 +279,7 @@ class TestTenzirTQL2Connect:
             for item in result
         )
 
-    def test_tenzir_in_expression(
+    def test_tenzir_in_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
         rule = SigmaCollection.from_yaml(
@@ -305,6 +308,62 @@ class TestTenzirTQL2Connect:
             item.get("fieldA") == "valueA"
             or item.get("fieldA") == "valueB"
             or "valueC" in item.get("fieldA")
+            for item in result
+        )
+
+    def test_tenzir_in_single_expression(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA:
+                            - "-parameter"
+                    condition: sel
+            """
+        )
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert all(
+            item.get("fieldA") == "-parameter"
+            for item in result
+        )
+
+    def test_tenzir_in_single_expression_contains(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA|contains:
+                            - "-parameter"
+                    condition: sel
+            """
+        )
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert all(
+            item.get("fieldA") == "-parameter"
             for item in result
         )
 

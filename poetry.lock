@@ -566,14 +566,14 @@ use-chardet-on-py3 = ["chardet (>=3.0.2,<6)"]
 
 [[package]]
 name = "sigma-cli"
-version = "1.0.5"
+version = "1.0.6"
 description = "Sigma Command Line Interface (conversion, check etc.) based on pySigma"
 optional = false
 python-versions = "<4.0,>=3.9"
 groups = ["dev"]
 files = [
-    {file = "sigma_cli-1.0.5-py3-none-any.whl", hash = "sha256:dcdf9b187811dce8c2e729bcb747cd74b90dcce6e8ca3773453e9d60cba1733a"},
-    {file = "sigma_cli-1.0.5.tar.gz", hash = "sha256:7720244026fabf5bbd1ba37ae67b9cc1dc9d61a79320562d55e2228409b159e7"},
+    {file = "sigma_cli-1.0.6-py3-none-any.whl", hash = "sha256:d847c75a8d423e05fe13396025911a2f9ba3f8b925debbe2af53b730262e25ad"},
+    {file = "sigma_cli-1.0.6.tar.gz", hash = "sha256:5cd4471fcda44ea8e5671c81cc86bc685227107df57e128b75e125ee3d6d4123"},
 ]
 
 [package.dependencies]
@@ -658,4 +658,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.9,<4.0"
-content-hash = "f4f4906b0a81a717b14ef1df741d6d08107dbfde8609df609f575e028781c950"
+content-hash = "0855e475ded216bbe3085c03088a29d0b9e570b30727b355020e11f3d74253ec"

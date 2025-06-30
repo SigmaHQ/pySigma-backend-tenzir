@@ -1,7 +1,6 @@
 # DCSO - pySigma-backend-tenzir
 # Copyright (c) 2024,2025 DCSO GmbH
 
-
 import re
 from typing import ClassVar, Dict, Tuple, Pattern, List, Any, Optional, Union
 
@@ -17,7 +16,6 @@ from sigma.conditions import (
     ConditionFieldEqualsValueExpression,
 )
 from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SpecialChars
-from sigma.correlations import SigmaCorrelationType
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -26,31 +24,33 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Operator precedence: tuple of Condition{AND,OR,NOT} in order of precedence.
     # The backend generates grouping if required
     name: ClassVar[str] = "Tenzir TQL2"
-    formats: Dict[str, str] = {
+    formats: ClassVar[Dict[str, str]] = {
         "default": "Tenzir TQL2 queries",
     }
-    requires_pipeline: bool = (
+    requires_pipeline: ClassVar[bool] = (
         # TODO: does the backend requires that a processing pipeline is provided?
         # This information can be used by user interface programs like Sigma CLI
         # to warn users about inappropriate usage of the backend.
         False
     )
 
-    precedence: ClassVar[Tuple[ConditionItem, ConditionItem, ConditionItem]] = (
+    precedence: ClassVar[
+        Tuple[type[ConditionItem], type[ConditionItem], type[ConditionItem]]
+    ] = (
         ConditionNOT,
         ConditionAND,
         ConditionOR,
     )
-    group_expression: ClassVar[str] = (
+    group_expression: ClassVar[Optional[str]] = (
         "({expr})"  # Expression for precedence override grouping as format string with {expr} placeholder
     )
 
     # Generated query tokens
     token_separator: str = " "  # separator inserted between all boolean operators
-    or_token: ClassVar[str] = "or"
-    and_token: ClassVar[str] = "and"
-    not_token: ClassVar[str] = "not"
-    eq_token: ClassVar[str] = (
+    or_token: ClassVar[Optional[str]] = "or"
+    and_token: ClassVar[Optional[str]] = "and"
+    not_token: ClassVar[Optional[str]] = "not"
+    eq_token: ClassVar[Optional[str]] = (
         " == "  # Token inserted between field and value (without separator)
     )
 
@@ -68,13 +68,13 @@ class TenzirTQL2Backend(TextQueryBackend):
     # )
 
     ### Escaping
-    field_escape: ClassVar[str] = (
+    field_escape: ClassVar[Optional[str]] = (
         "\\"  # Character to escape particular parts defined in field_escape_pattern.
     )
     field_escape_quote: ClassVar[bool] = (
         True  # Escape quote string defined in field_quote
     )
-    field_escape_pattern: ClassVar[Pattern] = re.compile(
+    field_escape_pattern: ClassVar[Optional[Pattern]] = re.compile(
         "\\s"
     )  # All matches of this pattern are prepended with the string contained in field_escape.
 
@@ -82,16 +82,20 @@ class TenzirTQL2Backend(TextQueryBackend):
     str_quote: ClassVar[str] = (
         '"'  # string quoting character (added as escaping character)
     )
-    escape_char: ClassVar[str] = (
+    escape_char: ClassVar[Optional[str]] = (
         "\\"  # Escaping character for special characrers inside string
     )
-    wildcard_multi: ClassVar[str] = "*"  # Character used as multi-character wildcard
-    wildcard_single: ClassVar[str] = "*"  # Character used as single-character wildcard
+    wildcard_multi: ClassVar[Optional[str]] = (
+        "*"  # Character used as multi-character wildcard
+    )
+    wildcard_single: ClassVar[Optional[str]] = (
+        "*"  # Character used as single-character wildcard
+    )
     add_escaped: ClassVar[str] = (
         "\\"  # Characters quoted in addition to wildcards and string quote
     )
     filter_chars: ClassVar[str] = ""  # Characters filtered
-    bool_values: ClassVar[Dict[bool, str]] = (
+    bool_values: ClassVar[Dict[bool, str | None]] = (
         {  # Values to which boolean values are mapped.
             True: "true",
             False: "false",
@@ -99,10 +103,10 @@ class TenzirTQL2Backend(TextQueryBackend):
     )
 
     # String matching operators. if none is appropriate eq_token is used.
-    startswith_expression: ClassVar[str] = "{field}.starts_with({value})"
-    endswith_expression: ClassVar[str] = "{field}.ends_with({value})"
-    contains_expression: ClassVar[str] = "{field} in [{value}]"
-    wildcard_match_expression: ClassVar[str] = (
+    startswith_expression: ClassVar[Optional[str]] = "{field}.starts_with({value})"
+    endswith_expression: ClassVar[Optional[str]] = "{field}.ends_with({value})"
+    contains_expression: ClassVar[str | None] = "{value} in {field}"
+    wildcard_match_expression: ClassVar[str | None] = (
         "{field} match {value}"  # Special expression if wildcards can't be matched with the eq_token operator
     )
 
@@ -110,8 +114,8 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
-    re_expression: ClassVar[str] = '{field}.match_regex("{regex}")'
-    re_escape_char: ClassVar[str] = (
+    re_expression: ClassVar[str | None] = '{field}.match_regex("{regex}")'
+    re_escape_char: ClassVar[str | None] = (
         "\\"  # Character used for escaping in regular expressions
     )
     re_escape: ClassVar[Tuple[str]] = ()  # List of strings that are escaped
@@ -131,16 +135,16 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     # Case sensitive string matching expression. String is quoted/escaped like a normal string.
     # Placeholders {field} and {value} are replaced with field name and quoted/escaped string.
-    case_sensitive_match_expression: ClassVar[str] = "{field} casematch {value}"
+    case_sensitive_match_expression: ClassVar[str | None] = "{field} casematch {value}"
     # Case sensitive string matching operators similar to standard string matching. If not provided,
     # case_sensitive_match_expression is used.
-    case_sensitive_startswith_expression: ClassVar[str] = (
+    case_sensitive_startswith_expression: ClassVar[str | None] = (
         "{field} casematch_startswith {value}"
     )
-    case_sensitive_endswith_expression: ClassVar[str] = (
+    case_sensitive_endswith_expression: ClassVar[str | None] = (
         "{field} casematch_endswith {value}"
     )
-    case_sensitive_contains_expression: ClassVar[str] = (
+    case_sensitive_contains_expression: ClassVar[str | None] = (
         "{field} casematch_contains {value}"
     )
 
@@ -151,11 +155,13 @@ class TenzirTQL2Backend(TextQueryBackend):
     )
 
     # Numeric comparison operators
-    compare_op_expression: ClassVar[str] = (
+    compare_op_expression: ClassVar[str | None] = (
         "{field}{operator}{value}"  # Compare operation query as format string with placeholders {field}, {operator} and {value}
     )
     # Mapping between CompareOperators elements and strings used as replacement for {operator} in compare_op_expression
-    compare_operators: ClassVar[Dict[SigmaCompareExpression.CompareOperators, str]] = {
+    compare_operators: ClassVar[
+        Dict[SigmaCompareExpression.CompareOperators, str] | None
+    ] = {
         SigmaCompareExpression.CompareOperators.LT: "<",
         SigmaCompareExpression.CompareOperators.LTE: "<=",
         SigmaCompareExpression.CompareOperators.GT: ">",
@@ -172,15 +178,15 @@ class TenzirTQL2Backend(TextQueryBackend):
     )  # If regular field-escaping/quoting is applied to field1 and field2. A custom escaping/quoting can be implemented in the convert_condition_field_eq_field_escape_and_quote method.
 
     # Null/None expressions
-    field_null_expression: ClassVar[str] = (
+    field_null_expression: ClassVar[str | None] = (
         "{field} is null"  # Expression for field has null value as format string with {field} placeholder for field name
     )
 
     # Field existence condition expressions.
-    field_exists_expression: ClassVar[str] = (
+    field_exists_expression: ClassVar[str | None] = (
         "exists({field})"  # Expression for field existence as format string with {field} placeholder for field name
     )
-    field_not_exists_expression: ClassVar[str] = (
+    field_not_exists_expression: ClassVar[str | None] = (
         "notexists({field})"  # Expression for field non-existence as format string with {field} placeholder for field name. If not set, field_exists_expression is negated with boolean NOT.
     )
 
@@ -190,54 +196,54 @@ class TenzirTQL2Backend(TextQueryBackend):
     in_expressions_allow_wildcards: ClassVar[bool] = (
         False  # Values in list can contain wildcards. If set to False (default) only plain values are converted into in-expressions.
     )
-    field_in_list_expression: ClassVar[str] = (
+    field_in_list_expression: ClassVar[str | None] = (
         "{field} {op} [{list}]"  # Expression for field in list of values as format string with placeholders {field}, {op} and {list}
     )
-    or_in_operator: ClassVar[str] = (
+    or_in_operator: ClassVar[str | None] = (
         "in"  # Operator used to convert OR into in-expressions. Must be set if convert_or_as_in is set
     )
-    and_in_operator: ClassVar[str] = (
+    and_in_operator: ClassVar[str | None] = (
         "contains-all"  # Operator used to convert AND into in-expressions. Must be set if convert_and_as_in is set
     )
-    list_separator: ClassVar[str] = ", "  # List element separator
+    list_separator: ClassVar[str | None] = ", "  # List element separator
 
     # Value not bound to a field
-    unbound_value_str_expression: ClassVar[str] = (
+    unbound_value_str_expression: ClassVar[str | None] = (
         '"{value}"'  # Expression for string value not bound to a field as format string with placeholder {value}
     )
-    unbound_value_num_expression: ClassVar[str] = (
+    unbound_value_num_expression: ClassVar[str | None] = (
         "{value}"  # Expression for number value not bound to a field as format string with placeholder {value}
     )
-    unbound_value_re_expression: ClassVar[str] = (
+    unbound_value_re_expression: ClassVar[str | None] = (
         "_=~{value}"  # Expression for regular expression not bound to a field as format string with placeholder {value} and {flag_x} as described for re_expression
     )
 
     # Correlations
-    correlation_methods: ClassVar[Dict[str, str]] = {
+    correlation_methods: ClassVar[Dict[str, str] | None] = {
         "stats": "Correlation with 'every' command",
     }
     default_correlation_method: ClassVar[str] = "stats"
-    default_correlation_query: ClassVar[Dict[str, str]] = {
+    default_correlation_query: ClassVar[Dict[str, str] | None] = {
         "stats": "{search}\n{aggregate}\n{condition}"
     }
-    temporal_correlation_query: ClassVar[Dict[str, str]] = {
+    temporal_correlation_query: ClassVar[Dict[str, str] | None] = {
         "stats": "{search}\n{typing}\n{aggregate}\n{condition}"
     }
 
-    correlation_search_single_rule_expression: ClassVar[str] = "{query}"
-    correlation_search_multi_rule_expression: ClassVar[str] = "{queries}"
-    correlation_search_multi_rule_query_expression: ClassVar[str] = "({query})"
-    correlation_search_multi_rule_query_expression_joiner: ClassVar[str] = " or "
+    correlation_search_single_rule_expression: ClassVar[str | None] = "{query}"
+    correlation_search_multi_rule_expression: ClassVar[str | None] = "{queries}"
+    correlation_search_multi_rule_query_expression: ClassVar[str | None] = "({query})"
+    correlation_search_multi_rule_query_expression_joiner: ClassVar[str | None] = " or "
 
-    typing_expression: ClassVar[str] = "| eval event_type=case({queries})"
-    typing_rule_query_expression: ClassVar[str] = '{query}, "{ruleid}"'
-    typing_rule_query_expression_joiner: ClassVar[str] = ", "
+    typing_expression: ClassVar[str | None] = "| eval event_type=case({queries})"
+    typing_rule_query_expression: ClassVar[str | None] = '{query}, "{ruleid}"'
+    typing_rule_query_expression_joiner: ClassVar[str | None] = ", "
 
     # not yet supported for tenzir because all queries from correlated rules are combined into one query.
     # correlation_search_field_normalization_expression: ClassVar[str] = " | rename {field} as {alias}"
     # correlation_search_field_normalization_expression_joiner: ClassVar[str] = ""
 
-    event_count_aggregation_expression: ClassVar[Dict[str, str]] = {
+    event_count_aggregation_expression: ClassVar[Dict[str, str] | None] = {
         "stats": """
 every {timespan} {{
   ts = round(time, {timespan})
@@ -245,7 +251,7 @@ every {timespan} {{
 }}
 """
     }
-    value_count_aggregation_expression: ClassVar[Dict[str, str]] = {
+    value_count_aggregation_expression: ClassVar[Dict[str, str] | None] = {
         "stats": """
 every {timespan} {{
   ts = round(time, {timespan})
@@ -253,11 +259,11 @@ every {timespan} {{
 }}
 """
     }
-    temporal_aggregation_expression: ClassVar[Dict[str, str]] = {
+    temporal_aggregation_expression: ClassVar[Dict[str, str] | None] = {
         "stats": "| eval timebucket=date_trunc({timespan}, @timestamp) | stats event_type_count=count_distinct(event_type){groupby}"
     }
 
-    timespan_mapping: ClassVar[Dict[str, str]] = {
+    timespan_mapping: ClassVar[Dict[str, str] | None] = {
         "s": "s",
         "m": "min",
         "h": "h",
@@ -267,32 +273,32 @@ every {timespan} {{
         "y": "y",
     }
 
-    referenced_rules_expression: ClassVar[Dict[str, str]] = {"stats": "{ruleid}"}
-    referenced_rules_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ","}
+    referenced_rules_expression: ClassVar[Dict[str, str] | None] = {"stats": "{ruleid}"}
+    referenced_rules_expression_joiner: ClassVar[Dict[str, str] | None] = {"stats": ","}
 
     groupby_expression_nofield: ClassVar = {"stats": " "}
-    groupby_expression: ClassVar[Dict[str, str]] = {"stats": "{fields}"}
-    groupby_field_expression: ClassVar[Dict[str, str]] = {"stats": "{field}"}
-    groupby_field_expression_joiner: ClassVar[Dict[str, str]] = {"stats": ", "}
+    groupby_expression: ClassVar[Dict[str, str] | None] = {"stats": "{fields}"}
+    groupby_field_expression: ClassVar[Dict[str, str] | None] = {"stats": "{field}"}
+    groupby_field_expression_joiner: ClassVar[Dict[str, str] | None] = {"stats": ", "}
 
-    event_count_condition_expression: ClassVar[Dict[str, str]] = {
+    event_count_condition_expression: ClassVar[Dict[str, str] | None] = {
         "stats": "where event_count {op} {count}"
     }
-    value_count_condition_expression: ClassVar[Dict[str, str]] = {
+    value_count_condition_expression: ClassVar[Dict[str, str] | None] = {
         "stats": "where length(aggr_field) {op} {count}"
     }
-    temporal_condition_expression: ClassVar[Dict[str, str]] = {
+    temporal_condition_expression: ClassVar[Dict[str, str] | None] = {
         "stats": "where event_type_count {op} {count}"
     }
 
     # Query finalization: appending and concatenating deferred query part
-    deferred_start: ClassVar[str] = (
+    deferred_start: ClassVar[str | None] = (
         "\n| "  # String used as separator between main query and deferred parts
     )
-    deferred_separator: ClassVar[str] = (
+    deferred_separator: ClassVar[str | None] = (
         "\n| "  # String used to join multiple deferred query parts
     )
-    deferred_only_query: ClassVar[str] = (
+    deferred_only_query: ClassVar[str | None] = (
         "*"  # String used as query if final query only contains deferred expression
     )
 

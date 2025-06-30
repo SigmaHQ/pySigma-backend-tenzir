@@ -136,6 +136,30 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
     )
 
 
+def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|contains:
+                        - valueA
+                        - valueB
+                        - valueC
+                condition: sel
+        """
+            )
+        )
+        == ['where "valueA" in fieldA or "valueB" in fieldA or "valueC" in fieldA']
+    )
+
+
 def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
     assert (
         tenzir_backend.convert(

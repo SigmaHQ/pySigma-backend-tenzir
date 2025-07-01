@@ -112,6 +112,33 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
     )
 
 
+def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel1:
+                    fieldA: valueA1
+                    fieldB: valueB1
+                sel2:
+                    fieldA: valueA2
+                    fieldB: valueB2
+                condition: sel1 and not sel2
+        """
+            )
+        )
+        == [
+            'where fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" and not (fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2")'
+        ]
+    )
+
+
 def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
         tenzir_backend.convert(
@@ -151,12 +178,38 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
                     fieldA|contains:
                         - valueA
                         - valueB
-                        - valueC
                 condition: sel
         """
             )
         )
-        == ['where fieldA.to_lower() == "valuea" or fieldA.to_lower() == "valueb" or fieldA.to_lower() == "valuec"']
+        == [
+            'where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+        ]
+    )
+
+
+def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|contains:
+                        - valueA
+                        - valueB*
+                condition: sel
+        """
+            )
+        )
+        == [
+            'where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+        ]
     )
 
 
@@ -286,6 +339,7 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
         == ['where fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
     )
 
+
 def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
     assert (
         tenzir_backend.convert(
@@ -304,8 +358,9 @@ def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
         """
             )
         )
-        == ['where fieldA == 12345 and fieldB == 67890']
+        == ["where fieldA == 12345 and fieldB == 67890"]
     )
+
 
 def test_tenzir_and_expression_cased(tenzir_backend: TenzirTQL2Backend):
     assert (

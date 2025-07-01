@@ -347,12 +347,10 @@ every {timespan} {{
         else:
             cond.field = f"{cond.field}.to_lower()"
             if hasattr(cond.value, "s"):
-                for c in cond.value.s:
-                    if c == SpecialChars.WILDCARD_MULTI:
-                        continue  # pragma: no cover
-                    else:
-                        subitem = c
-                cond.value.s = subitem.lower()
+                if isinstance(cond.value.s, tuple):
+                    cond.value.s = tuple(item.lower() if isinstance(item, str) else item for item in cond.value.s)
+                else:
+                    cond.value.s = cond.value.s.lower()
             return super().convert_condition_field_eq_val_str(cond, state)
 
     def finalize_query_default(

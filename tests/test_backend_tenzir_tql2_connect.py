@@ -27,6 +27,7 @@ def fixture_prepare_test_data():
     if tenzir_available_test():
         test_data = [
             {"fieldA": "valueA", "fieldB": "valueB"},
+            {"fieldA": "valueC*"},
             {"fieldA": "otherisempty", "fieldB": ""},
             {"fieldK": "dot.value"},
             {"fieldA": "valueA1", "fieldB": "valueB1"},
@@ -301,13 +302,13 @@ class TestTenzirTQL2Connect:
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
+            query=query, num_wanted=2, data=prepare_tenzir_data
         )
 
         assert any(
             item.get("fieldA") == "valueA"
             or item.get("fieldA") == "valueB"
-            or "valueC" in item.get("fieldA")
+            or item.get("fieldA") == "valueC*"
             for item in result
         )
 
@@ -333,7 +334,7 @@ class TestTenzirTQL2Connect:
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
+            query=query, num_wanted=4, data=prepare_tenzir_data
         )
 
         assert any(

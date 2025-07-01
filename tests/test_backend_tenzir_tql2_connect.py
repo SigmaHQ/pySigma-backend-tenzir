@@ -27,6 +27,7 @@ def fixture_prepare_test_data():
     if tenzir_available_test():
         test_data = [
             {"fieldA": "valueA", "fieldB": "valueB"},
+            {"fieldA": "valueC*"},
             {"fieldA": "otherisempty", "fieldB": ""},
             {"fieldK": "dot.value"},
             {"fieldA": "valueA1", "fieldB": "valueB1"},
@@ -301,7 +302,39 @@ class TestTenzirTQL2Connect:
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
+            query=query, num_wanted=2, data=prepare_tenzir_data
+        )
+
+        assert any(
+            item.get("fieldA") == "valueA"
+            or item.get("fieldA") == "valueB"
+            or item.get("fieldA") == "valueC*"
+            for item in result
+        )
+
+    def test_tenzir_in_contains_expression(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA|contains:
+                            - valueA
+                            - valueB
+                            - valueC*
+                    condition: sel
+            """
+        )
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=4, data=prepare_tenzir_data
         )
 
         assert any(
@@ -334,10 +367,7 @@ class TestTenzirTQL2Connect:
             query=query, num_wanted=1, data=prepare_tenzir_data
         )
 
-        assert all(
-            item.get("fieldA") == "-parameter"
-            for item in result
-        )
+        assert all(item.get("fieldA") == "-parameter" for item in result)
 
     def test_tenzir_in_single_expression_contains(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
@@ -362,10 +392,7 @@ class TestTenzirTQL2Connect:
             query=query, num_wanted=1, data=prepare_tenzir_data
         )
 
-        assert all(
-            item.get("fieldA") == "-parameter"
-            for item in result
-        )
+        assert all(item.get("fieldA") == "-parameter" for item in result)
 
     def test_tenzir_regex_query(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend

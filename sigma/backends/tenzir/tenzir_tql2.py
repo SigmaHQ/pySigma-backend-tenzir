@@ -115,7 +115,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
-    re_expression: ClassVar[Optional[str]] = '{field}.match_regex("{regex}")'
+    re_expression: ClassVar[Optional[str]] = '{field}.match_regex("(?i:{regex})")'
     re_escape_char: ClassVar[Optional[str]] = (
         "\\"  # Character used for escaping in regular expressions
     )
@@ -136,18 +136,12 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     # Case sensitive string matching expression. String is quoted/escaped like a normal string.
     # Placeholders {field} and {value} are replaced with field name and quoted/escaped string.
-    case_sensitive_match_expression: ClassVar[Optional[str]] = "{field} casematch {value}"
+    case_sensitive_match_expression: ClassVar[Optional[str]] = "{field} == {value}"
     # Case sensitive string matching operators similar to standard string matching. If not provided,
     # case_sensitive_match_expression is used.
-    case_sensitive_startswith_expression: ClassVar[Optional[str]] = (
-        "{field} casematch_startswith {value}"
-    )
-    case_sensitive_endswith_expression: ClassVar[Optional[str]] = (
-        "{field} casematch_endswith {value}"
-    )
-    case_sensitive_contains_expression: ClassVar[Optional[str]] = (
-        "{field} casematch_contains {value}"
-    )
+    case_sensitive_startswith_expression: ClassVar[Optional[str]] = "{field} == {value}"
+    case_sensitive_endswith_expression: ClassVar[Optional[str]] = "{field} == {value}"
+    case_sensitive_contains_expression: ClassVar[Optional[str]] = "{field} == {value}"
 
     # CIDR expressions: define CIDR matching if backend has native support. Else pySigma expands
     # CIDR values into string wildcard matches.
@@ -233,8 +227,12 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     correlation_search_single_rule_expression: ClassVar[Optional[str]] = "{query}"
     correlation_search_multi_rule_expression: ClassVar[Optional[str]] = "{queries}"
-    correlation_search_multi_rule_query_expression: ClassVar[Optional[str]] = "({query})"
-    correlation_search_multi_rule_query_expression_joiner: ClassVar[Optional[str]] = " or "
+    correlation_search_multi_rule_query_expression: ClassVar[Optional[str]] = (
+        "({query})"
+    )
+    correlation_search_multi_rule_query_expression_joiner: ClassVar[Optional[str]] = (
+        " or "
+    )
 
     typing_expression: ClassVar[Optional[str]] = "| eval event_type=case({queries})"
     typing_rule_query_expression: ClassVar[Optional[str]] = '{query}, "{ruleid}"'
@@ -274,13 +272,19 @@ every {timespan} {{
         "y": "y",
     }
 
-    referenced_rules_expression: ClassVar[Optional[Dict[str, str]]] = {"stats": "{ruleid}"}
-    referenced_rules_expression_joiner: ClassVar[Optional[Dict[str, str]]] = {"stats": ","}
+    referenced_rules_expression: ClassVar[Optional[Dict[str, str]]] = {
+        "stats": "{ruleid}"
+    }
+    referenced_rules_expression_joiner: ClassVar[Optional[Dict[str, str]]] = {
+        "stats": ","
+    }
 
     groupby_expression_nofield: ClassVar = {"stats": " "}
     groupby_expression: ClassVar[Optional[Dict[str, str]]] = {"stats": "{fields}"}
     groupby_field_expression: ClassVar[Optional[Dict[str, str]]] = {"stats": "{field}"}
-    groupby_field_expression_joiner: ClassVar[Optional[Dict[str, str]]] = {"stats": ", "}
+    groupby_field_expression_joiner: ClassVar[Optional[Dict[str, str]]] = {
+        "stats": ", "
+    }
 
     event_count_condition_expression: ClassVar[Optional[Dict[str, str]]] = {
         "stats": "where event_count {op} {count}"
@@ -303,26 +307,34 @@ every {timespan} {{
         "*"  # String used as query if final query only contains deferred expression
     )
 
+    def convert_condition_as_in_expression(
+        self, cond: Union[ConditionOR, ConditionAND], state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+
+        for arg in cond.args:
+            if isinstance(arg, ConditionFieldEqualsValueExpression):
+                if ".to_lower()" in arg.field:
+                    arg.value = arg.value.lower()
+                    continue
+                else:
+                    arg.field = f"{arg.field}.to_lower()"
+                    arg.value = arg.value.lower()
+                    continue
+
+        return super().convert_condition_as_in_expression(cond, state)
+
     def convert_condition_field_eq_val_str(
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions"""
+        # if hasattr(cond.value, "s"):
         if ".to_lower()" in cond.field:
-            for c in cond.value.s:
-                if c == SpecialChars.WILDCARD_MULTI:
-                    continue  # pragma: no cover
+            if hasattr(cond.value, "s"):
+                if isinstance(cond.value.s, tuple):
+                    cond.value.s = tuple(item.lower() if isinstance(item, str) else item for item in cond.value.s)
                 else:
-                    subitem = c
-                    if "\\" in subitem:
-                        subitem = subitem.replace("\\", "\\\\")
-            return (
-                super()
-                .convert_condition_field_eq_val_str(cond, state)
-                .replace(
-                    f"{self.str_quote}{subitem}{self.str_quote}",
-                    f"{self.str_quote}{subitem}{self.str_quote}.to_lower()",
-                )
-            )
+                    cond.value.s = cond.value.s.lower()
+            return super().convert_condition_field_eq_val_str(cond, state)
         elif isinstance(cond.value.s[0], str) and cond.value.s[0].isdigit():
             return (
                 super()
@@ -333,6 +345,14 @@ every {timespan} {{
                 )
             )
         else:
+            cond.field = f"{cond.field}.to_lower()"
+            if hasattr(cond.value, "s"):
+                for c in cond.value.s:
+                    if c == SpecialChars.WILDCARD_MULTI:
+                        continue  # pragma: no cover
+                    else:
+                        subitem = c
+                cond.value.s = subitem.lower()
             return super().convert_condition_field_eq_val_str(cond, state)
 
     def finalize_query_default(

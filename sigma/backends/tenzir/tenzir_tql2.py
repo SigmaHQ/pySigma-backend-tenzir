@@ -331,7 +331,15 @@ every {timespan} {{
         if ".to_lower()" in cond.field:
             if hasattr(cond.value, "s"):
                 if isinstance(cond.value.s, tuple):
-                    cond.value.s = tuple(item.lower() if isinstance(item, str) else item for item in cond.value.s)
+                    cond.value.s = tuple(
+                        item.lower() if isinstance(item, str) else item
+                        for item in cond.value.s
+                    )
+                elif isinstance(cond.value.s, list):
+                    cond.value.s = list(
+                        item.lower() if isinstance(item, str) else item
+                        for item in cond.value.s
+                    )
                 else:
                     cond.value.s = cond.value.s.lower()
             return super().convert_condition_field_eq_val_str(cond, state)
@@ -348,7 +356,15 @@ every {timespan} {{
             cond.field = f"{cond.field}.to_lower()"
             if hasattr(cond.value, "s"):
                 if isinstance(cond.value.s, tuple):
-                    cond.value.s = tuple(item.lower() if isinstance(item, str) else item for item in cond.value.s)
+                    cond.value.s = tuple(
+                        item.lower() if isinstance(item, str) else item
+                        for item in cond.value.s
+                    )
+                elif isinstance(cond.value.s, list):
+                    cond.value.s = list(
+                        item.lower() if isinstance(item, str) else item
+                        for item in cond.value.s
+                    )
                 else:
                     cond.value.s = cond.value.s.lower()
             return super().convert_condition_field_eq_val_str(cond, state)

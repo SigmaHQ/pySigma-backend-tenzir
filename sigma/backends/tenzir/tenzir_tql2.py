@@ -341,7 +341,13 @@ every {timespan} {{
                     )
                 else:
                     cond.value.s = cond.value.s.lower()
-            return super().convert_condition_field_eq_val_str(cond, state)
+            value = super().convert_condition_field_eq_val_str(cond, state)
+            if (
+                self.wildcard_match_expression is not None
+                and "match_regex" in value
+            ):
+                value = value.replace(self.wildcard_multi, ".*")
+            return value
         elif isinstance(cond.value.s[0], str) and cond.value.s[0].isdigit():
             return (
                 super()

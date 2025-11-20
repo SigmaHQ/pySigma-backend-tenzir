@@ -129,7 +129,6 @@ class TestTenzirTQL2Connect:
         result_cnt = subprocess.run(
             [
                 TENZIR_EXECUTABLE,
-                "--tql2",
                 f"from {', '.join(formatted_data)}\n{query}\nsummarize count=count()\nwrite_json",
             ],
             stdout=subprocess.PIPE,
@@ -140,7 +139,6 @@ class TestTenzirTQL2Connect:
         result = subprocess.run(
             [
                 TENZIR_EXECUTABLE,
-                "--tql2",
                 f"from {', '.join(formatted_data)}\n{query}\nwrite_json",
             ],
             stdout=subprocess.PIPE,

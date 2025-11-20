@@ -9,7 +9,6 @@ authors = [
 license = "MIT"
 repository = "https://github.com/dcso/pySigma-backend-tenzir"
 dependencies = [
-    "pysigma @ git+https://github.com/SigmaHQ/pySigma.git"
 ]
 requires-python = "^3.10"
 
@@ -28,7 +27,8 @@ coverage = ">=6.4.1,<8.0.0"
 
 [tool.poetry.group.dev.dependencies]
 sigma-cli = "^1.0.5"
-pysigma = {git = "https://github.com/SigmaHQ/pySigma.git"}
+pysigma = "^0.11.23"
+
 
 
 [build-system]

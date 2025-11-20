@@ -182,9 +182,7 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
         """
             )
         )
-        == [
-            'where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
-        ]
+        == ['where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()']
     )
 
 
@@ -207,9 +205,7 @@ def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backen
         """
             )
         )
-        == [
-            'where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
-        ]
+        == ['where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()']
     )
 
 
@@ -381,4 +377,26 @@ def test_tenzir_and_expression_cased(tenzir_backend: TenzirTQL2Backend):
             )
         )
         == ['where fieldA == "valueA" and fieldB == "valueB"']
+    )
+
+
+def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA|contains:
+                            - 'lorem*dolor'
+                    condition: sel
+            """
+            )
+        )
+        == ['where fieldA.to_lower().match_regex(".*lorem.*dolor.*")']
     )

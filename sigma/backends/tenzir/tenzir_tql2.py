@@ -84,7 +84,7 @@ class TenzirTQL2Backend(TextQueryBackend):
         '"'  # string quoting character (added as escaping character)
     )
     escape_char: ClassVar[Optional[str]] = (
-        "\\"  # Escaping character for special characrers inside string
+        "\\"  # Escaping character for special characters inside string
     )
     wildcard_multi: ClassVar[Optional[str]] = (
         "*"  # Character used as multi-character wildcard
@@ -108,7 +108,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     endswith_expression: ClassVar[Optional[str]] = "{field}.ends_with({value})"
     contains_expression: ClassVar[Optional[str]] = "{value} in {field}"
     wildcard_match_expression: ClassVar[Optional[str]] = (
-        "{field} match {value}"  # Special expression if wildcards can't be matched with the eq_token operator
+        "{field}.match_regex({value})"  # Special expression if wildcards can't be matched with the eq_token operator
     )
 
     # Regular expressions
@@ -327,7 +327,6 @@ every {timespan} {{
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions"""
-        # if hasattr(cond.value, "s"):
         if ".to_lower()" in cond.field:
             if hasattr(cond.value, "s"):
                 if isinstance(cond.value.s, tuple):
@@ -367,7 +366,13 @@ every {timespan} {{
                     )
                 else:
                     cond.value.s = cond.value.s.lower()
-            return super().convert_condition_field_eq_val_str(cond, state)
+            value = super().convert_condition_field_eq_val_str(cond, state)
+            if (
+                self.wildcard_match_expression is not None
+                and "match_regex" in value
+            ):
+                value = value.replace(self.wildcard_multi, ".*")
+            return value
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState

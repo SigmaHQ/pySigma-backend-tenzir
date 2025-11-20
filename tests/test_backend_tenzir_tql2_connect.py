@@ -28,6 +28,7 @@ def fixture_prepare_test_data():
         test_data = [
             {"fieldA": "valueA", "fieldB": "valueB"},
             {"fieldA": "valueC*"},
+            {"fieldA": "Lorem ipsum dolor sit amet, consectetur adipiscing elit."},
             {"fieldA": "otherisempty", "fieldB": ""},
             {"fieldK": "dot.value"},
             {"fieldA": "valueA1", "fieldB": "valueB1"},
@@ -525,3 +526,32 @@ class TestTenzirTQL2Connect:
         )
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
+
+    def test_tenzir_wildcard_match_expression(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        fieldA|contains:
+                            - 'lorem*dolor'
+                    condition: sel
+            """
+        )
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=1, data=prepare_tenzir_data
+        )
+
+        assert all(
+            item.get("fieldA")
+            == "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+            for item in result
+        )

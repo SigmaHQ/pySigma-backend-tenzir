@@ -9,7 +9,7 @@ authors = [
 license = "MIT"
 repository = "https://github.com/dcso/pySigma-backend-tenzir"
 dependencies = [
-	"pysigma @ git+https://github.com/SigmaHQ/pySigma.git@v1.0.0rc2"
+    "pysigma (>=1.0.0,<2.0.0)"
 ]
 requires-python = "^3.10"
 

@@ -27,7 +27,7 @@ coverage = ">=6.4.1,<8.0.0"
 
 
 [tool.poetry.group.dev.dependencies]
-sigma-cli = "^2.0.0"
+sigma-cli = "^3.0.0"
 
 
 

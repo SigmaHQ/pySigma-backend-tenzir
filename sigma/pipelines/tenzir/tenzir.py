@@ -1,5 +1,5 @@
 # DCSO - pySigma-backend-tenzir
-# Copyright (c) 2024,2025 DCSO GmbH
+# Copyright (c) 2024-2026 DCSO GmbH
 
 from sigma.pipelines.base import Pipeline
 from sigma.pipelines.common import logsource_windows, windows_logsource_mapping

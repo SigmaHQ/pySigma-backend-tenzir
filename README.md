@@ -49,6 +49,77 @@ converted_rules = backend.convert(rules)
 print(converted_rules)
 ```
 
+## Advanced Configuration
+
+### Field Existence Checks
+
+The backend supports automatic field existence checks to ensure that fields exist (are not null) before checking their values. This is useful to avoid matching on undefined fields.
+
+#### Enable Field Null Checks
+
+By default, field null checks are disabled for backward compatibility. To enable them:
+
+```python
+from sigma.backends.tenzir.tenzir_tql2 import TenzirTQL2Backend
+
+backend = TenzirTQL2Backend()
+backend.add_field_null_check = True
+
+# Now all field-to-value conversions will include NOT NULL checks
+```
+
+#### Behavior
+
+When enabled, the backend automatically generates null existence checks for all unique fields used in the query. The checks are:
+
+1. **Deduplicated**: Each field is checked only once, even if it appears multiple times in the detection rule
+2. **Separated**: Null checks are output as separate `where` line before the main query
+3. **Sorted**: Fields are sorted alphabetically for consistent output
+
+**Example:**
+
+Input Sigma rule:
+```yaml
+detection:
+    sel:
+        EventID: 4624
+        ProcessName: "cmd.exe"
+    condition: sel
+```
+
+Generated output:
+```
+where EventID != null and ProcessName != null
+where EventID == 4624 and ProcessName.to_lower() == "cmd.exe"
+```
+
+This ensures that:
+- EventID field must exist and equal 4624
+- ProcessName field must exist and equal "cmd.exe"
+- Records are only matched if both conditions are true
+
+#### With Repeated Fields
+
+The null checks are automatically deduplicated when the same field appears multiple times:
+
+Input Sigma rule:
+```yaml
+detection:
+    sel:
+        EventID:
+            - 4624
+            - 4625
+    condition: sel
+```
+
+Generated output:
+```
+where EventID != null
+where EventID in [4624, 4625]
+```
+
+Note: The null check for `EventID` appears only once, not twice, even though it's referenced twice in the rule.
+
 # Maintainer
 
 This backend is currently maintained by:

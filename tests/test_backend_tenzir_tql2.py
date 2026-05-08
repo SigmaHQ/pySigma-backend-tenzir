@@ -14,9 +14,7 @@ def tenzir_backend():
 # TODO: implement tests for some basic queries and their expected results.
 def test_tenzir_and_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -27,18 +25,16 @@ def test_tenzir_and_expression(tenzir_backend: TenzirTQL2Backend):
                     fieldA: valueA
                     fieldB: valueB
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.to_lower() == "valuea" and fieldB.to_lower() == "valueb"']
+        """))
+        == [
+            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea" and fieldB.to_lower() == "valueb"'
+        ]
     )
 
 
 def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -50,18 +46,16 @@ def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
                 sel2:
                     fieldB: valueB
                 condition: 1 of sel*
-        """
-            )
-        )
-        == ['where fieldA.to_lower() == "valuea" or fieldB.to_lower() == "valueb"']
+        """))
+        == [
+            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea" or fieldB.to_lower() == "valueb"'
+        ]
     )
 
 
 def test_tenzir_and_or_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -76,20 +70,16 @@ def test_tenzir_and_or_expression(tenzir_backend: TenzirTQL2Backend):
                         - valueB1
                         - valueB2
                 condition: sel
-        """
-            )
-        )
+        """))
         == [
-            'where (fieldA.to_lower() in ["valuea1", "valuea2"]) and (fieldB.to_lower() in ["valueb1", "valueb2"])'
+            'where fieldA != null and fieldB != null\nwhere (fieldA.to_lower() in ["valuea1", "valuea2"]) and (fieldB.to_lower() in ["valueb1", "valueb2"])'
         ]
     )
 
 
 def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -103,20 +93,16 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
                     fieldA: valueA2
                     fieldB: valueB2
                 condition: 1 of sel*
-        """
-            )
-        )
+        """))
         == [
-            'where fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" or fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2"'
+            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" or fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2"'
         ]
     )
 
 
 def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -130,20 +116,16 @@ def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
                     fieldA: valueA2
                     fieldB: valueB2
                 condition: sel1 and not sel2
-        """
-            )
-        )
+        """))
         == [
-            'where fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" and not (fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2")'
+            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" and not (fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2")'
         ]
     )
 
 
 def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -156,18 +138,16 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
                         - valueB
                         - valueC
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.to_lower() in ["valuea", "valueb", "valuec"]']
+        """))
+        == [
+            'where fieldA != null\nwhere fieldA.to_lower() in ["valuea", "valueb", "valuec"]'
+        ]
     )
 
 
 def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -179,18 +159,16 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
                         - valueA
                         - valueB
                 condition: sel
-        """
-            )
-        )
-        == ['where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()']
+        """))
+        == [
+            'where fieldA != null\nwhere "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+        ]
     )
 
 
 def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -202,18 +180,16 @@ def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backen
                         - valueA
                         - valueB*
                 condition: sel
-        """
-            )
-        )
-        == ['where "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()']
+        """))
+        == [
+            'where fieldA != null\nwhere "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+        ]
     )
 
 
 def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -224,18 +200,15 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
                     fieldA|re: foo.*bar
                     fieldB: foo
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.match_regex("(?i:foo.*bar)") and fieldB.to_lower() == "foo"']
+        """))
+        == [
+            'where fieldA != null and fieldB != null\nwhere fieldA.match_regex("(?i:foo.*bar)") and fieldB.to_lower() == "foo"'
+        ]
     )
 
 
 def test_tenzir_cidr_query(tenzir_backend: TenzirTQL2Backend):
-    assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -245,11 +218,7 @@ def test_tenzir_cidr_query(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     field|cidr: 192.168.0.0/16
                 condition: sel
-        """
-            )
-        )
-        == ["where field in 192.168.0.0/16"]
-    )
+        """)) == ["where field != null\nwhere field in 192.168.0.0/16"]
 
 
 # def test_tenzir_field_name_with_whitespace(tenzir_backend: TenzirTQL2Backend):
@@ -275,9 +244,7 @@ def test_tenzir_cidr_query(tenzir_backend: TenzirTQL2Backend):
 
 def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -287,18 +254,13 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA: 'c:\\test\\test.exe'
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
+        """))
+        == ['where fieldA != null\nwhere fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
     )
 
 
 def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
-    assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -308,18 +270,12 @@ def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA.to_lower(): 'ValueA'
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.to_lower() == "valuea"']
-    )
+        """)) == ['where fieldA != null\nwhere fieldA.to_lower() == "valuea"']
 
 
 def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -329,18 +285,14 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA.to_lower(): 'c:\\test\\test.exe'
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
+        """))
+        == ['where fieldA != null\nwhere fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
     )
 
 
 def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -351,18 +303,15 @@ def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
                     fieldA: 12345
                     fieldB: '67890'
                 condition: sel
-        """
-            )
-        )
-        == ["where fieldA == 12345 and fieldB == 67890"]
+        """))
+        == [
+            "where fieldA != null and fieldB != null\nwhere fieldA == 12345 and fieldB == 67890"
+        ]
     )
 
 
 def test_tenzir_and_expression_cased(tenzir_backend: TenzirTQL2Backend):
-    assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -373,18 +322,12 @@ def test_tenzir_and_expression_cased(tenzir_backend: TenzirTQL2Backend):
                     fieldA|cased: valueA
                     fieldB|cased: valueB
                 condition: sel
-        """
-            )
-        )
-        == ['where fieldA == "valueA" and fieldB == "valueB"']
-    )
+        """)) == ['where fieldA == "valueA" and fieldB == "valueB"']
 
 
 def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
     assert (
-        tenzir_backend.convert(
-            SigmaCollection.from_yaml(
-                """
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -395,8 +338,94 @@ def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
                         fieldA|contains:
                             - 'lorem*dolor'
                     condition: sel
-            """
-            )
-        )
-        == ['where fieldA.to_lower().match_regex(".*lorem.*dolor.*")']
+            """))
+        == [
+            'where fieldA != null\nwhere fieldA.to_lower().match_regex(".*lorem.*dolor.*")'
+        ]
     )
+
+
+def test_tenzir_field_null_check_enabled():
+    """Test that field existence checks can be enabled for all field expressions"""
+    # Create backend with field null check enabled
+    backend_with_check = TenzirTQL2Backend()
+    backend_with_check.add_field_null_check = True
+
+    result = backend_with_check.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    EventID: 4624
+                condition: sel
+        """))
+
+    # Should include separate null checks for the field
+    assert len(result) == 1
+    query = result[0]
+    lines = query.split("\n")
+    # First line should be null check, last line should be the main query
+    assert any("EventID != null" in line for line in lines)
+    assert any("EventID == 4624" in line for line in lines)
+
+
+def test_tenzir_field_null_check_string_value():
+    """Test field null check with string values"""
+    backend_with_check = TenzirTQL2Backend()
+    backend_with_check.add_field_null_check = True
+
+    result = backend_with_check.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: valueA
+                    fieldB: valueB
+                condition: sel
+        """))
+
+    # Should include null checks for both fields (deduplicated)
+    assert len(result) == 1
+    query = result[0]
+    lines = query.split("\n")
+
+    # Should have null checks for each unique field in separate lines
+    assert any("fieldA != null" in line for line in lines)
+    assert any("fieldB != null" in line for line in lines)
+    # Main query should also be present
+    assert any('fieldA.to_lower() == "valuea"' in line for line in lines)
+    assert any('fieldB.to_lower() == "valueb"' in line for line in lines)
+
+
+def test_tenzir_field_null_check_deduplication():
+    """Test that null checks are deduplicated when same field appears multiple times"""
+    backend_with_check = TenzirTQL2Backend()
+    backend_with_check.add_field_null_check = True
+
+    result = backend_with_check.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    EventID:
+                        - 4624
+                        - 4625
+                condition: sel
+        """))
+
+    assert len(result) == 1
+    query = result[0]
+    lines = query.split("\n")
+
+    # Count how many "EventID != null" lines there are - should be exactly 1
+    null_check_lines = [line for line in lines if "EventID != null" in line]
+    assert len(null_check_lines) == 1

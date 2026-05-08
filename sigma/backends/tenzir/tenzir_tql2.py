@@ -2,7 +2,7 @@
 # Copyright (c) 2024-2026 DCSO GmbH
 
 import re
-from typing import ClassVar, Dict, Tuple, Pattern, List, Any, Optional, Union
+from typing import ClassVar, Dict, Tuple, Pattern, List, Optional, Union
 
 from sigma.conversion.state import ConversionState
 from sigma.conversion.deferred import DeferredQueryExpression
@@ -15,8 +15,7 @@ from sigma.conditions import (
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
 )
-from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SpecialChars
-from typing import Dict, ClassVar, Optional
+from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -174,15 +173,15 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     # Null/None expressions
     field_null_expression: ClassVar[Optional[str]] = (
-        "{field} is null"  # Expression for field has null value as format string with {field} placeholder for field name
+        "{field} == null"  # Expression for field has null value as format string with {field} placeholder for field name
     )
 
     # Field existence condition expressions.
     field_exists_expression: ClassVar[Optional[str]] = (
-        "exists({field})"  # Expression for field existence as format string with {field} placeholder for field name
+        'this.has("{field}")'  # Expression for field existence as format string with {field} placeholder for field name
     )
     field_not_exists_expression: ClassVar[Optional[str]] = (
-        "notexists({field})"  # Expression for field non-existence as format string with {field} placeholder for field name. If not set, field_exists_expression is negated with boolean NOT.
+        'not this.has("{field}")'  # Expression for field non-existence as format string with {field} placeholder for field name. If not set, field_exists_expression is negated with boolean NOT.
     )
 
     # Field value in list, e.g. "field in (value list)" or "field containsall (value list)"
@@ -303,9 +302,40 @@ every {timespan} {{
     deferred_separator: ClassVar[Optional[str]] = (
         "\n| "  # String used to join multiple deferred query parts
     )
-    deferred_only_query: ClassVar[Optional[str]] = (
+    deferred_only_query: ClassVar[str] = (
         "*"  # String used as query if final query only contains deferred expression
     )
+
+    # Enable field existence checks for all field-to-value conversions
+    # add_field_null_check: ClassVar[bool] = False
+    add_field_null_check: ClassVar[bool] = True
+
+    def _track_field_for_null_check(self, field: str, state: ConversionState) -> None:
+        """
+        Tracks a field name for null checks to be applied in finalize_query_default().
+        This ensures each field is checked for null only once, even if it appears multiple times.
+
+        Example:
+            Input fields: EventID, EventID, ProcessName
+            Deduplicated: EventID, ProcessName
+            Output: where EventID != null
+                   where ProcessName != null
+                   where <main_query>
+        """
+        if not self.add_field_null_check or isinstance(state, DeferredQueryExpression):
+            return
+
+        # Initialize field tracking set in state if not present
+        if not hasattr(state, "tenzir_null_checked_fields"):
+            state.tenzir_null_checked_fields = set()
+
+        if "to_lower()" in field:
+            # Extract original field name without .to_lower() for tracking
+            original_field = field.replace(".to_lower()", "")
+            field = original_field
+
+        # Add field to set (automatically deduplicates)
+        state.tenzir_null_checked_fields.add(field)
 
     def convert_condition_as_in_expression(
         self, cond: Union[ConditionOR, ConditionAND], state: ConversionState
@@ -313,12 +343,19 @@ every {timespan} {{
 
         for arg in cond.args:
             if isinstance(arg, ConditionFieldEqualsValueExpression):
+                # Track field for null checks
+                self._track_field_for_null_check(arg.field, state)
+
                 if ".to_lower()" in arg.field:
-                    arg.value = arg.value.lower()
+                    # Only apply lower() if value is a string type
+                    if hasattr(arg.value, "lower"):
+                        arg.value = arg.value.lower()
                     continue
                 else:
                     arg.field = f"{arg.field}.to_lower()"
-                    arg.value = arg.value.lower()
+                    # Only apply lower() if value is a string type
+                    if hasattr(arg.value, "lower"):
+                        arg.value = arg.value.lower()
                     continue
 
         return super().convert_condition_as_in_expression(cond, state)
@@ -327,6 +364,9 @@ every {timespan} {{
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions"""
+        # Store the original field for null check tracking
+        original_field = cond.field
+
         if ".to_lower()" in cond.field:
             if hasattr(cond.value, "s"):
                 if isinstance(cond.value.s, tuple):
@@ -342,14 +382,12 @@ every {timespan} {{
                 else:
                     cond.value.s = cond.value.s.lower()
             value = super().convert_condition_field_eq_val_str(cond, state)
-            if (
-                self.wildcard_match_expression is not None
-                and "match_regex" in value
-            ):
+            if self.wildcard_match_expression is not None and "match_regex" in value:
                 value = value.replace(self.wildcard_multi, ".*")
+            self._track_field_for_null_check(original_field, state)
             return value
         elif isinstance(cond.value.s[0], str) and cond.value.s[0].isdigit():
-            return (
+            value = (
                 super()
                 .convert_condition_field_eq_val_str(cond, state)
                 .replace(
@@ -357,6 +395,8 @@ every {timespan} {{
                     f"{cond.value.s[0]}",
                 )
             )
+            self._track_field_for_null_check(original_field, state)
+            return value
         else:
             cond.field = f"{cond.field}.to_lower()"
             if hasattr(cond.value, "s"):
@@ -373,17 +413,71 @@ every {timespan} {{
                 else:
                     cond.value.s = cond.value.s.lower()
             value = super().convert_condition_field_eq_val_str(cond, state)
-            if (
-                self.wildcard_match_expression is not None
-                and "match_regex" in value
-            ):
+            if self.wildcard_match_expression is not None and "match_regex" in value:
                 value = value.replace(self.wildcard_multi, ".*")
+            self._track_field_for_null_check(original_field, state)
             return value
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
     ) -> Dict:
+        # If field null checks are enabled, prepend null checks for each tracked field
+        if self.add_field_null_check and hasattr(state, "tenzir_null_checked_fields"):
+            null_checks = [
+                f"{field} != null" for field in sorted(state.tenzir_null_checked_fields)
+            ]
+            if null_checks:
+                # Add the main query as the last line
+                null_check_condition = " and ".join(null_checks)
+                query = f"where {null_check_condition}\nwhere {query}"
+                return query
+
         return f"where {query}"
+
+    def convert_condition_field_eq_val_num(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field = number value expressions with field null check tracking"""
+        original_field = cond.field
+        value = super().convert_condition_field_eq_val_num(cond, state)
+        self._track_field_for_null_check(original_field, state)
+        return value
+
+    def convert_condition_field_eq_val_bool(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field = bool value expressions with field null check tracking"""
+        original_field = cond.field
+        value = super().convert_condition_field_eq_val_bool(cond, state)
+        self._track_field_for_null_check(original_field, state)
+        return value
+
+    def convert_condition_field_eq_val_re(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field matches regex expressions with field null check tracking"""
+        original_field = cond.field
+        value = super().convert_condition_field_eq_val_re(cond, state)
+        self._track_field_for_null_check(original_field, state)
+        return value
+
+    def convert_condition_field_eq_val_cidr(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field CIDR match expressions with field null check tracking"""
+        original_field = cond.field
+        value = super().convert_condition_field_eq_val_cidr(cond, state)
+        self._track_field_for_null_check(original_field, state)
+        return value
+
+    def convert_condition_field_compare_op_val(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of field compare operator expressions with field null check tracking"""
+        original_field = cond.field
+        value = super().convert_condition_field_compare_op_val(cond, state)
+        self._track_field_for_null_check(original_field, state)
+        return value
 
     def finalize_output_default(self, queries: List[Dict]) -> Dict:
         return list(queries)

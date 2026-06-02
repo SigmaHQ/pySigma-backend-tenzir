@@ -11,7 +11,7 @@ repository = "https://github.com/dcso/pySigma-backend-tenzir"
 dependencies = [
     "pysigma (>=1.0.0,<2.0.0)"
 ]
-requires-python = "^3.10"
+requires-python = ">=3.10,<4.0"
 
 
 [tool.poetry]
@@ -23,11 +23,12 @@ packages = [
 [tool.poetry.group.test.dependencies]
 pytest = ">=7.3,<10.0"
 pytest-cov = ">=4,<8"
-coverage = ">=6.4.1,<8.0.0"
+coverage = ">=7.14.0,<8.0.0"
 
 
 [tool.poetry.group.dev.dependencies]
 sigma-cli = "^3.0.0"
+black = "^26.3.1"
 
 
 

@@ -159,8 +159,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_connect_and_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -171,8 +170,7 @@ class TestTenzirTQL2Connect:
                         fieldA: valueA
                         fieldB: valueB
                     condition: sel
-            """
-        )
+            """)
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
             query=query, num_wanted=1, data=prepare_tenzir_data
@@ -186,8 +184,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -199,8 +196,7 @@ class TestTenzirTQL2Connect:
                     sel2:
                         fieldB: valueB
                     condition: 1 of sel*
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -214,8 +210,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_and_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -230,8 +225,7 @@ class TestTenzirTQL2Connect:
                             - valueB1
                             - valueB2
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -249,8 +243,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_or_and_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -264,8 +257,7 @@ class TestTenzirTQL2Connect:
                         fieldA: valueA2
                         fieldB: valueB2
                     condition: 1 of sel*
-            """
-        )
+            """)
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
             query=query, num_wanted=2, data=prepare_tenzir_data
@@ -282,8 +274,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_in_or_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -296,8 +287,7 @@ class TestTenzirTQL2Connect:
                             - valueB
                             - valueC*
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -314,8 +304,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_in_contains_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -328,8 +317,7 @@ class TestTenzirTQL2Connect:
                             - valueB
                             - valueC*
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -346,8 +334,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_in_single_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -358,8 +345,7 @@ class TestTenzirTQL2Connect:
                         fieldA:
                             - "-parameter"
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -371,8 +357,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_in_single_expression_contains(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -383,8 +368,7 @@ class TestTenzirTQL2Connect:
                         fieldA|contains:
                             - "-parameter"
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -396,8 +380,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_regex_query(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -408,8 +391,7 @@ class TestTenzirTQL2Connect:
                         fieldA|re: foo.*bar
                         fieldB: foo
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -424,8 +406,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_cidr_query(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -435,8 +416,7 @@ class TestTenzirTQL2Connect:
                     sel:
                         ipfield|cidr: 192.168.0.0/16
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(
@@ -472,8 +452,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_value_escaping(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -483,8 +462,7 @@ class TestTenzirTQL2Connect:
                     sel:
                         fieldA: 'c:\\test\\test.exe'
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
@@ -492,8 +470,7 @@ class TestTenzirTQL2Connect:
     def test_tenzir_tolower(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -503,16 +480,14 @@ class TestTenzirTQL2Connect:
                     sel:
                         fieldA.to_lower(): 'ValueA'
                     condition: sel
-            """
-        )
+            """)
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
     def test_tenzir_tolower_escaping(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -522,16 +497,14 @@ class TestTenzirTQL2Connect:
                     sel:
                         fieldA.to_lower(): 'c:\\test\\test.exe'
                     condition: sel
-            """
-        )
+            """)
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
     def test_tenzir_wildcard_match_expression(
         self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
     ):
-        rule = SigmaCollection.from_yaml(
-            """
+        rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
                 logsource:
@@ -542,8 +515,7 @@ class TestTenzirTQL2Connect:
                         fieldA|contains:
                             - 'lorem*dolor'
                     condition: sel
-            """
-        )
+            """)
 
         query = tenzir_backend.convert(rule)[0]
         result = self.query_backend_hits(

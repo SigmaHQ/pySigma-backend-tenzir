@@ -418,6 +418,114 @@ every {timespan} {{
             self._track_field_for_null_check(original_field, state)
             return value
 
+    # TQL2 keywords and method names that must never receive optional-chaining '?'
+    _TQLKW: ClassVar[frozenset] = frozenset(
+        {
+            "where",
+            "and",
+            "or",
+            "not",
+            "null",
+            "true",
+            "false",
+            "in",
+            "every",
+            "summarize",
+            "eval",
+            "case",
+            "event_type",
+            "event_count",
+            "aggr_field",
+            "ts",
+            "to_lower",
+            "ends_with",
+            "starts_with",
+            "match_regex",
+            "has",
+            "contains",
+            "count_distinct",
+            "distinct",
+            "round",
+            "time",
+            "date_trunc",
+            "length",
+        }
+    )
+
+    @classmethod
+    def _add_optional_chaining(cls, query: str) -> str:
+        """
+        Transforms field path dotted notation to optional-chaining TQL2 syntax by
+        inserting '?' after each field segment in a dotted path.
+
+        Rules:
+        - A dot preceded by a word character (field segment) becomes '?.' so that
+          'a.b.c' → 'a?.b?.c?'.
+        - Dots preceded by ')' (end of method call) are left unchanged so that
+          'to_lower().ends_with(...)' stays as-is.
+        - A trailing '?' is appended to the last field segment of a path when it
+          is not immediately followed by '(' (i.e. it is a plain field reference,
+          not a method call).
+        - TQL2 keywords and built-in method names are never modified.
+        - Substitutions are only performed outside of double-quoted string literals
+          to avoid corrupting values.
+        """
+
+        def transform_segment(text: str) -> str:
+            # Step 1: replace field-to-field dots: word.word → word?.word
+            # Only when the left-hand token is not a TQL2 keyword/method.
+            def dot_repl(m: re.Match) -> str:
+                token = m.group(1)
+                if token in cls._TQLKW or re.fullmatch(r"\d+", token):
+                    return f"{token}."
+                return f"{token}?."
+
+            result = re.sub(r"(\w+)\.(?=\w)", dot_repl, text)
+
+            # Step 2: add trailing '?' to a word token that is a field reference –
+            # i.e. the last segment of a dotted path.  We recognise field references
+            # as tokens that were the target of a '?.' substitution in step 1 (so
+            # they are now preceded by '?.') OR tokens that stand alone as field
+            # names (preceded by 'where ', ' and ', ' or ', 'not ', '(').
+            # A token is NOT a field reference if it is a keyword, a number, or is
+            # immediately followed by '(' (method call).
+            def trail_repl(m: re.Match) -> str:
+                token = m.group(1)
+                if token in cls._TQLKW:
+                    return token
+                if re.fullmatch(r"\d+", token):
+                    return token
+                return f"{token}?"
+
+            # Match word tokens (including hyphenated names) NOT already ending in
+            # '?' and NOT followed by '(' – preceded by '?.' means last field segment
+            result = re.sub(r"(?<=[?.])(\w[\w-]*)(?![\w.(|?-])", trail_repl, result)
+
+            # Also handle the very first (or only) segment of a dotted path that
+            # was turned into 'token?.' – its trailing '?' was already added in
+            # step 1.  We still need to handle standalone field names that have NO
+            # dot at all (e.g. 'fieldA' in 'where fieldA != null').
+            # These appear after: 'where ', 'and ', 'or ', 'not ', '('
+            result = re.sub(
+                r"(?:(?<=where )|(?<=and )|(?<=or )|(?<=not )|(?<=\())"
+                r"(\w[\w-]*)(?![\w.(|?-])",
+                trail_repl,
+                result,
+            )
+            return result
+
+        # Split the query on double-quoted string literals, transform only the
+        # non-quoted parts, then reassemble.
+        parts = re.split(r'("[^"]*")', query)
+        transformed = []
+        for i, part in enumerate(parts):
+            if i % 2 == 1:
+                # Odd indices are quoted string literals – leave unchanged
+                transformed.append(part)
+            else:
+                transformed.append(transform_segment(part))
+        return "".join(transformed)
+
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
     ) -> Dict:
@@ -430,9 +538,9 @@ every {timespan} {{
                 # Add the main query as the last line
                 null_check_condition = " and ".join(null_checks)
                 query = f"where {null_check_condition}\nwhere {query}"
-                return query
+                return self._add_optional_chaining(query)
 
-        return f"where {query}"
+        return self._add_optional_chaining(f"where {query}")
 
     def convert_condition_field_eq_val_num(
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState

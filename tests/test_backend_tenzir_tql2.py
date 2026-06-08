@@ -27,7 +27,7 @@ def test_tenzir_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea" and fieldB.to_lower() == "valueb"'
+            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea" and fieldB?.to_lower() == "valueb"'
         ]
     )
 
@@ -48,7 +48,7 @@ def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea" or fieldB.to_lower() == "valueb"'
+            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea" or fieldB?.to_lower() == "valueb"'
         ]
     )
 
@@ -72,7 +72,7 @@ def test_tenzir_and_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere (fieldA.to_lower() in ["valuea1", "valuea2"]) and (fieldB.to_lower() in ["valueb1", "valueb2"])'
+            'where fieldA? != null and fieldB? != null\nwhere (fieldA?.to_lower() in ["valuea1", "valuea2"]) and (fieldB?.to_lower() in ["valueb1", "valueb2"])'
         ]
     )
 
@@ -95,7 +95,7 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" or fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2"'
+            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea1" and fieldB?.to_lower() == "valueb1" or fieldA?.to_lower() == "valuea2" and fieldB?.to_lower() == "valueb2"'
         ]
     )
 
@@ -118,7 +118,7 @@ def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel1 and not sel2
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere fieldA.to_lower() == "valuea1" and fieldB.to_lower() == "valueb1" and not (fieldA.to_lower() == "valuea2" and fieldB.to_lower() == "valueb2")'
+            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea1" and fieldB?.to_lower() == "valueb1" and not (fieldA?.to_lower() == "valuea2" and fieldB?.to_lower() == "valueb2")'
         ]
     )
 
@@ -140,7 +140,7 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA != null\nwhere fieldA.to_lower() in ["valuea", "valueb", "valuec"]'
+            'where fieldA? != null\nwhere fieldA?.to_lower() in ["valuea", "valueb", "valuec"]'
         ]
     )
 
@@ -161,7 +161,7 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA != null\nwhere "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+            'where fieldA? != null\nwhere "valuea" in fieldA?.to_lower() or "valueb" in fieldA?.to_lower()'
         ]
     )
 
@@ -182,7 +182,7 @@ def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backen
                 condition: sel
         """))
         == [
-            'where fieldA != null\nwhere "valuea" in fieldA.to_lower() or "valueb" in fieldA.to_lower()'
+            'where fieldA? != null\nwhere "valuea" in fieldA?.to_lower() or "valueb" in fieldA?.to_lower()'
         ]
     )
 
@@ -202,7 +202,7 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA != null and fieldB != null\nwhere fieldA.match_regex("(?i:foo.*bar)") and fieldB.to_lower() == "foo"'
+            'where fieldA? != null and fieldB? != null\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB?.to_lower() == "foo"'
         ]
     )
 
@@ -218,7 +218,7 @@ def test_tenzir_cidr_query(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     field|cidr: 192.168.0.0/16
                 condition: sel
-        """)) == ["where field != null\nwhere field in 192.168.0.0/16"]
+        """)) == ["where field? != null\nwhere field? in 192.168.0.0/16"]
 
 
 # def test_tenzir_field_name_with_whitespace(tenzir_backend: TenzirTQL2Backend):
@@ -255,7 +255,7 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                     fieldA: 'c:\\test\\test.exe'
                 condition: sel
         """))
-        == ['where fieldA != null\nwhere fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
+        == ['where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"']
     )
 
 
@@ -270,7 +270,7 @@ def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA.to_lower(): 'ValueA'
                 condition: sel
-        """)) == ['where fieldA != null\nwhere fieldA.to_lower() == "valuea"']
+        """)) == ['where fieldA? != null\nwhere fieldA?.to_lower() == "valuea"']
 
 
 def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
@@ -286,7 +286,7 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
                     fieldA.to_lower(): 'c:\\test\\test.exe'
                 condition: sel
         """))
-        == ['where fieldA != null\nwhere fieldA.to_lower() == "c:\\\\test\\\\test.exe"']
+        == ['where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"']
     )
 
 
@@ -305,7 +305,7 @@ def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            "where fieldA != null and fieldB != null\nwhere fieldA == 12345 and fieldB == 67890"
+            "where fieldA? != null and fieldB? != null\nwhere fieldA? == 12345 and fieldB? == 67890"
         ]
     )
 
@@ -322,7 +322,7 @@ def test_tenzir_and_expression_cased(tenzir_backend: TenzirTQL2Backend):
                     fieldA|cased: valueA
                     fieldB|cased: valueB
                 condition: sel
-        """)) == ['where fieldA == "valueA" and fieldB == "valueB"']
+        """)) == ['where fieldA? == "valueA" and fieldB? == "valueB"']
 
 
 def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
@@ -340,7 +340,7 @@ def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
                     condition: sel
             """))
         == [
-            'where fieldA != null\nwhere fieldA.to_lower().match_regex(".*lorem.*dolor.*")'
+            'where fieldA? != null\nwhere fieldA?.to_lower().match_regex(".*lorem.*dolor.*")'
         ]
     )
 
@@ -368,8 +368,8 @@ def test_tenzir_field_null_check_enabled():
     query = result[0]
     lines = query.split("\n")
     # First line should be null check, last line should be the main query
-    assert any("EventID != null" in line for line in lines)
-    assert any("EventID == 4624" in line for line in lines)
+    assert any("EventID? != null" in line for line in lines)
+    assert any("EventID? == 4624" in line for line in lines)
 
 
 def test_tenzir_field_null_check_string_value():
@@ -396,11 +396,11 @@ def test_tenzir_field_null_check_string_value():
     lines = query.split("\n")
 
     # Should have null checks for each unique field in separate lines
-    assert any("fieldA != null" in line for line in lines)
-    assert any("fieldB != null" in line for line in lines)
+    assert any("fieldA? != null" in line for line in lines)
+    assert any("fieldB? != null" in line for line in lines)
     # Main query should also be present
-    assert any('fieldA.to_lower() == "valuea"' in line for line in lines)
-    assert any('fieldB.to_lower() == "valueb"' in line for line in lines)
+    assert any('fieldA?.to_lower() == "valuea"' in line for line in lines)
+    assert any('fieldB?.to_lower() == "valueb"' in line for line in lines)
 
 
 def test_tenzir_field_null_check_deduplication():
@@ -427,5 +427,5 @@ def test_tenzir_field_null_check_deduplication():
     lines = query.split("\n")
 
     # Count how many "EventID != null" lines there are - should be exactly 1
-    null_check_lines = [line for line in lines if "EventID != null" in line]
+    null_check_lines = [line for line in lines if "EventID? != null" in line]
     assert len(null_check_lines) == 1

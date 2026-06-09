@@ -438,3 +438,26 @@ def test_tenzir_field_null_check_deduplication():
     # Count how many "EventID != null" lines there are - should be exactly 1
     null_check_lines = [line for line in lines if "EventID? != null" in line]
     assert len(null_check_lines) == 1
+
+
+def test_tenzir_endswith_list_to_regex(tenzir_backend: TenzirTQL2Backend):
+    """Test that endswith with a list is optimized into a single regex match."""
+    assert (
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|endswith:
+                        - "endswithA"
+                        - "endswithB"
+                        - "endswithC"
+                condition: sel
+        """))
+        == [
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower?.match_regex("(?i:(endswithA|endswithB|endswithC)$)")\ndrop fieldA_lower'
+        ]
+    )

@@ -39,6 +39,9 @@ def fixture_prepare_test_data():
             {"fieldA": "-parameter"},
             {"fieldA": "-not_to_be_found"},
             {"fieldA": "-"},
+            {"fieldA": "Test1-endswithA"},
+            {"fieldA": "Test2-endswithB"},
+            {"fieldA": "Test3-endswithC"},
             {"ipfield": "192.168.1.1"},
             {"ipfield": "fe80:0000:0000:0000:0000:0000:0000:beef"},
             {"ipfield": "2603:1080:beef::1"},
@@ -525,5 +528,34 @@ class TestTenzirTQL2Connect:
         assert all(
             item.get("fieldA")
             == "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+            for item in result
+        )
+
+    def test_tenzir_endswith_regex_expression(
+        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
+    ):
+        rule = SigmaCollection.from_yaml("""
+                    title: Test
+                    status: test
+                    logsource:
+                        category: test_category
+                        product: test_product
+                    detection:
+                        sel1:
+                            fieldA|endswith:
+                                - "endswithA"
+                                - "endswithB"
+                                - "endswithC"
+                        condition: 1 of sel*
+                """)
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=3, data=prepare_tenzir_data
+        )
+        assert any(
+            item.get("fieldA").endswith("endswithA")
+            or item.get("fieldA").endswith("endswithB")
+            or item.get("fieldA").endswith("endswithC")
             for item in result
         )

@@ -526,6 +526,26 @@ every {timespan} {{
                 transformed.append(transform_segment(part))
         return "".join(transformed)
 
+    @staticmethod
+    def _make_to_lower_alias(field_expr: str) -> str:
+        """
+        Derive a flat alias name from an optional-chaining field expression ending in
+        '.to_lower()'.  E.g.:
+            'fieldA?.to_lower()'                       -> 'fieldA_lower'
+            'http_request?.url?.hostname?.to_lower()'  -> 'http_request.url.hostname_lower'
+        """
+        # Strip the trailing .to_lower() (and optional preceding '?')
+        path = re.sub(r'[?]?\.to_lower\(\)$', '', field_expr)
+        # Normalise optional-chaining dots to plain dots
+        path = path.replace('?.', '.')
+        # Strip any remaining trailing '?' (bare field reference)
+        path = path.rstrip('?')
+        # Append _lower to the last segment
+        if '.' in path:
+            prefix, _, last = path.rpartition('.')
+            return f"{prefix}.{last}_lower"
+        return f"{path}_lower"
+
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
     ) -> Dict:
@@ -535,12 +555,41 @@ every {timespan} {{
                 f"{field} != null" for field in sorted(state.tenzir_null_checked_fields)
             ]
             if null_checks:
-                # Add the main query as the last line
                 null_check_condition = " and ".join(null_checks)
                 query = f"where {null_check_condition}\nwhere {query}"
-                return self._add_optional_chaining(query)
+                full_query = self._add_optional_chaining(query)
+            else:
+                full_query = self._add_optional_chaining(f"where {query}")
+        else:
+            full_query = self._add_optional_chaining(f"where {query}")
 
-        return self._add_optional_chaining(f"where {query}")
+        # Hoist every X?.to_lower() call into a named alias for performance.
+        # Pattern matches an optional-chaining field path ending in .to_lower().
+        to_lower_pattern = re.compile(r'[\w]+(?:[?]\.\w+)*[?]?\.to_lower\(\)')
+        seen: dict[str, str] = {}  # field_expr -> alias (ordered by first appearance)
+        for m in to_lower_pattern.finditer(full_query):
+            expr = m.group(0)
+            if expr not in seen:
+                seen[expr] = self._make_to_lower_alias(expr)
+
+        if not seen:
+            return full_query
+
+        # Build preamble assignment lines (lhs uses plain dotted path, rhs the original expr)
+        assignments = [f"{alias} = {expr}" for expr, alias in seen.items()]
+
+        # Replace every occurrence of each to_lower() expression in the query.
+        # Longer expressions first to avoid partial replacements.
+        rewritten = full_query
+        for expr in sorted(seen, key=len, reverse=True):
+            alias = seen[expr]
+            rewritten = rewritten.replace(expr, alias)
+
+        # Build drop line
+        drop_fields = ", ".join(seen.values())
+        drop_line = f"drop {drop_fields}"
+
+        return "\n".join(assignments) + "\n" + rewritten + "\n" + drop_line
 
     def convert_condition_field_eq_val_num(
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState

@@ -262,7 +262,8 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
 
 
 def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
-    assert tenzir_backend.convert(SigmaCollection.from_yaml("""
+    assert (
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -272,7 +273,11 @@ def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA.to_lower(): 'ValueA'
                 condition: sel
-        """)) == ['fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "valuea"\ndrop fieldA_lower']
+        """))
+        == [
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "valuea"\ndrop fieldA_lower'
+        ]
+    )
 
 
 def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):

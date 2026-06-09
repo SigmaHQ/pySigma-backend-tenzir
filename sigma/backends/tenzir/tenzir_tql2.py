@@ -535,14 +535,14 @@ every {timespan} {{
             'http_request?.url?.hostname?.to_lower()'  -> 'http_request.url.hostname_lower'
         """
         # Strip the trailing .to_lower() (and optional preceding '?')
-        path = re.sub(r'[?]?\.to_lower\(\)$', '', field_expr)
+        path = re.sub(r"[?]?\.to_lower\(\)$", "", field_expr)
         # Normalise optional-chaining dots to plain dots
-        path = path.replace('?.', '.')
+        path = path.replace("?.", ".")
         # Strip any remaining trailing '?' (bare field reference)
-        path = path.rstrip('?')
+        path = path.rstrip("?")
         # Append _lower to the last segment
-        if '.' in path:
-            prefix, _, last = path.rpartition('.')
+        if "." in path:
+            prefix, _, last = path.rpartition(".")
             return f"{prefix}.{last}_lower"
         return f"{path}_lower"
 
@@ -565,7 +565,7 @@ every {timespan} {{
 
         # Hoist every X?.to_lower() call into a named alias for performance.
         # Pattern matches an optional-chaining field path ending in .to_lower().
-        to_lower_pattern = re.compile(r'[\w]+(?:[?]\.\w+)*[?]?\.to_lower\(\)')
+        to_lower_pattern = re.compile(r"[\w]+(?:[?]\.\w+)*[?]?\.to_lower\(\)")
         seen: dict[str, str] = {}  # field_expr -> alias (ordered by first appearance)
         for m in to_lower_pattern.finditer(full_query):
             expr = m.group(0)

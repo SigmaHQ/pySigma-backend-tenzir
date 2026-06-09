@@ -255,7 +255,9 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                     fieldA: 'c:\\test\\test.exe'
                 condition: sel
         """))
-        == ['where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"']
+        == [
+            'where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"'
+        ]
     )
 
 
@@ -286,7 +288,9 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
                     fieldA.to_lower(): 'c:\\test\\test.exe'
                 condition: sel
         """))
-        == ['where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"']
+        == [
+            'where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"'
+        ]
     )
 
 

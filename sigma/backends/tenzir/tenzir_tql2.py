@@ -15,7 +15,7 @@ from sigma.conditions import (
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
 )
-from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag
+from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SigmaString
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -336,6 +336,81 @@ every {timespan} {{
 
         # Add field to set (automatically deduplicates)
         state.tenzir_null_checked_fields.add(field)
+
+    def _is_endswith_expression(self, arg: ConditionFieldEqualsValueExpression) -> bool:
+        """Check if an argument is an endswith expression (value starts with wildcard)."""
+        if not isinstance(arg.value, SigmaString):
+            return False
+        from sigma.types import SpecialChars
+
+        return (
+            arg.value.startswith(SpecialChars.WILDCARD_MULTI)
+            and not arg.value[1:].contains_special()
+        )
+
+    def _optimize_endswith_list(
+        self,
+        cond: ConditionOR,
+        state: ConversionState,
+    ) -> Union[str, DeferredQueryExpression, None]:
+        """
+        Optimize multiple endswith expressions for the same field into a single regex.
+        Returns None if optimization cannot be applied.
+        """
+        # Check all args are endswith expressions for the same field
+        if not all(
+            isinstance(arg, ConditionFieldEqualsValueExpression) for arg in cond.args
+        ):
+            return None
+
+        # Get the field from the first arg
+        field = cond.args[0].field
+
+        # Check all args reference the same field and are endswith expressions
+        for arg in cond.args:
+            if arg.field != field or not self._is_endswith_expression(arg):
+                return None
+
+        # All checks passed - we can optimize into a regex
+        # Extract suffixes (removing leading wildcard)
+        suffixes = []
+        for arg in cond.args:
+            suffix = arg.value[1:]
+            # Convert to string and escape for regex
+            suffix_str = str(suffix)
+            # Escape regex special characters
+            import re
+
+            escaped = re.escape(suffix_str)
+            suffixes.append(escaped)
+
+        # Build regex pattern: matches any of the suffixes at end
+        pattern = f"({'|'.join(suffixes)})$"
+
+        # Track field for null checks
+        self._track_field_for_null_check(field, state)
+
+        # Apply to_lower to field if not already present
+        if ".to_lower()" not in field:
+            field = f"{field}.to_lower()"
+
+        # Return match_regex expression
+        return f'{field}?.match_regex("(?i:{pattern})")'
+
+    def convert_condition_or(
+        self, cond: ConditionOR, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression, None]:
+        """
+        Override to optimize endswith list into regex.
+        Falls back to default behavior if optimization doesn't apply.
+        """
+        # Try to optimize endswith list into regex
+        optimized = self._optimize_endswith_list(cond, state)
+        if optimized is not None:
+            return optimized
+
+        # Fall back to default OR conversion
+        return super().convert_condition_or(cond, state)
 
     def convert_condition_as_in_expression(
         self, cond: Union[ConditionOR, ConditionAND], state: ConversionState

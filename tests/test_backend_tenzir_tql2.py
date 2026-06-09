@@ -27,7 +27,7 @@ def test_tenzir_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea" and fieldB?.to_lower() == "valueb"'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea" and fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -48,7 +48,7 @@ def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea" or fieldB?.to_lower() == "valueb"'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea" or fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -72,7 +72,7 @@ def test_tenzir_and_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere (fieldA?.to_lower() in ["valuea1", "valuea2"]) and (fieldB?.to_lower() in ["valueb1", "valueb2"])'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere (fieldA_lower in ["valuea1", "valuea2"]) and (fieldB_lower in ["valueb1", "valueb2"])\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -95,7 +95,7 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea1" and fieldB?.to_lower() == "valueb1" or fieldA?.to_lower() == "valuea2" and fieldB?.to_lower() == "valueb2"'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" or fieldA_lower == "valuea2" and fieldB_lower == "valueb2"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -118,7 +118,7 @@ def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel1 and not sel2
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere fieldA?.to_lower() == "valuea1" and fieldB?.to_lower() == "valueb1" and not (fieldA?.to_lower() == "valuea2" and fieldB?.to_lower() == "valueb2")'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" and not (fieldA_lower == "valuea2" and fieldB_lower == "valueb2")\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -140,7 +140,7 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nwhere fieldA?.to_lower() in ["valuea", "valueb", "valuec"]'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["valuea", "valueb", "valuec"]\ndrop fieldA_lower'
         ]
     )
 
@@ -161,7 +161,7 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nwhere "valuea" in fieldA?.to_lower() or "valueb" in fieldA?.to_lower()'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
         ]
     )
 
@@ -182,7 +182,7 @@ def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backen
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nwhere "valuea" in fieldA?.to_lower() or "valueb" in fieldA?.to_lower()'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
         ]
     )
 
@@ -202,7 +202,7 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB?.to_lower() == "foo"'
+            'fieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB_lower == "foo"\ndrop fieldB_lower'
         ]
     )
 
@@ -256,13 +256,14 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
         ]
     )
 
 
 def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
-    assert tenzir_backend.convert(SigmaCollection.from_yaml("""
+    assert (
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
             title: Test
             status: test
             logsource:
@@ -272,7 +273,11 @@ def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
                 sel:
                     fieldA.to_lower(): 'ValueA'
                 condition: sel
-        """)) == ['where fieldA? != null\nwhere fieldA?.to_lower() == "valuea"']
+        """))
+        == [
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "valuea"\ndrop fieldA_lower'
+        ]
+    )
 
 
 def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
@@ -289,7 +294,7 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nwhere fieldA?.to_lower() == "c:\\\\test\\\\test.exe"'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
         ]
     )
 
@@ -344,7 +349,7 @@ def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
                     condition: sel
             """))
         == [
-            'where fieldA? != null\nwhere fieldA?.to_lower().match_regex(".*lorem.*dolor.*")'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower.match_regex(".*lorem.*dolor.*")\ndrop fieldA_lower'
         ]
     )
 
@@ -403,8 +408,8 @@ def test_tenzir_field_null_check_string_value():
     assert any("fieldA? != null" in line for line in lines)
     assert any("fieldB? != null" in line for line in lines)
     # Main query should also be present
-    assert any('fieldA?.to_lower() == "valuea"' in line for line in lines)
-    assert any('fieldB?.to_lower() == "valueb"' in line for line in lines)
+    assert any('fieldA_lower == "valuea"' in line for line in lines)
+    assert any('fieldB_lower == "valueb"' in line for line in lines)
 
 
 def test_tenzir_field_null_check_deduplication():

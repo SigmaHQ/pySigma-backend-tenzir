@@ -373,15 +373,22 @@ every {timespan} {{
 
         # All checks passed - we can optimize into a regex
         # Extract suffixes (removing leading wildcard)
+        def re2_escape(s: str) -> str:
+            result = []
+            for ch in s:
+                if ch == "\\":
+                    result.append("\\\\")
+                elif ch in r"^$*+?()[]{}|":
+                    result.append("\\" + ch)
+                else:
+                    result.append(ch)
+            return "".join(result)
+
         suffixes = []
         for arg in cond.args:
             suffix = arg.value[1:]
-            # Convert to string and escape for regex
             suffix_str = str(suffix)
-            # Escape regex special characters
-            import re
-
-            escaped = re.escape(suffix_str)
+            escaped = re2_escape(suffix_str)
             suffixes.append(escaped)
 
         # Build regex pattern: matches any of the suffixes at end

@@ -455,9 +455,10 @@ def test_tenzir_endswith_list_to_regex(tenzir_backend: TenzirTQL2Backend):
                         - "endswithA"
                         - "endswithB"
                         - "endswithC"
+                        - "endswith.ext"
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC)$")\ndrop fieldA_lower'
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith.ext)$")\ndrop fieldA_lower'
         ]
     )

@@ -377,7 +377,7 @@ every {timespan} {{
             result = []
             for ch in s:
                 if ch == "\\":
-                    result.append("\\\\")
+                    result.append("\\\\\\\\")
                 elif ch in r"^$*+?()[]{}|":
                     result.append("\\" + ch)
                 else:

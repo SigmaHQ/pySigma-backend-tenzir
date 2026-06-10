@@ -395,7 +395,7 @@ every {timespan} {{
             field = f"{field}.to_lower()"
 
         # Return match_regex expression
-        return f'{field}?.match_regex("(?i:{pattern})")'
+        return f'{field}?.match_regex("(?i){pattern}")'
 
     def convert_condition_or(
         self, cond: ConditionOR, state: ConversionState

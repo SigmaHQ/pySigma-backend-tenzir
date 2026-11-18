@@ -630,48 +630,55 @@ every {timespan} {{
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
-    ) -> Dict:
-        # If field null checks are enabled, prepend null checks for each tracked field
+    ) -> str:
+        # Build the query parts
+        null_check_lines = []
+
+        # If field null checks are enabled, build null check lines
         if self.add_field_null_check and hasattr(state, "tenzir_null_checked_fields"):
             null_checks = [
                 f"{field} != null" for field in sorted(state.tenzir_null_checked_fields)
             ]
             if null_checks:
                 null_check_condition = " and ".join(null_checks)
-                query = f"where {null_check_condition}\nwhere {query}"
-                full_query = self._add_optional_chaining(query)
-            else:
-                full_query = self._add_optional_chaining(f"where {query}")
-        else:
-            full_query = self._add_optional_chaining(f"where {query}")
+                null_check_lines = [f"where {null_check_condition}"]
+
+        # Build the main query with optional chaining
+        main_query = self._add_optional_chaining(f"where {query}")
 
         # Hoist every X?.to_lower() call into a named alias for performance.
         # Pattern matches an optional-chaining field path ending in .to_lower().
         to_lower_pattern = re.compile(r"[\w]+(?:[?]\.\w+)*[?]?\.to_lower\(\)")
         seen: dict[str, str] = {}  # field_expr -> alias (ordered by first appearance)
-        for m in to_lower_pattern.finditer(full_query):
+        for m in to_lower_pattern.finditer(main_query):
             expr = m.group(0)
             if expr not in seen:
                 seen[expr] = self._make_to_lower_alias(expr)
 
-        if not seen:
-            return full_query
-
         # Build preamble assignment lines (lhs uses plain dotted path, rhs the original expr)
-        assignments = [f"{alias} = {expr}" for expr, alias in seen.items()]
+        assignment_lines = []
+        if seen:
+            assignment_lines = [f"{alias} = {expr}" for expr, alias in seen.items()]
 
         # Replace every occurrence of each to_lower() expression in the query.
         # Longer expressions first to avoid partial replacements.
-        rewritten = full_query
+        rewritten = main_query
         for expr in sorted(seen, key=len, reverse=True):
             alias = seen[expr]
             rewritten = rewritten.replace(expr, alias)
 
         # Build drop line
-        drop_fields = ", ".join(seen.values())
-        drop_line = f"drop {drop_fields}"
+        drop_line = ""
+        if seen:
+            drop_fields = ", ".join(seen.values())
+            drop_line = f"drop {drop_fields}"
 
-        return "\n".join(assignments) + "\n" + rewritten + "\n" + drop_line
+        # Assemble final query: null_checks → assignments → query → drop
+        result_lines = null_check_lines + assignment_lines + [rewritten]
+        if drop_line:
+            result_lines.append(drop_line)
+
+        return "\n".join(result_lines)
 
     def convert_condition_field_eq_val_num(
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState

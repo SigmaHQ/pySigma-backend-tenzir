@@ -608,6 +608,23 @@ every {timespan} {{
                 transformed.append(transform_segment(part))
         return "".join(transformed)
 
+    @classmethod
+    def _add_optional_chaining_to_field(cls, field: str) -> str:
+        """
+        Add optional-chaining '?' suffix to field path segments.
+        Transforms dotted field paths to use '?.' between segments and trailing '?'.
+
+        Examples:
+            'process.cmd_line' → 'process?.cmd_line?'
+            'process.file.path' → 'process?.file?.path?'
+            'type_uid' → 'type_uid?'
+        """
+        parts = field.split(".")
+        if len(parts) == 1:
+            return f"{parts[0]}?"
+
+        return "".join(f"{part}?." for part in parts[:-1]) + f"{parts[-1]}?"
+
     @staticmethod
     def _make_to_lower_alias(field_expr: str) -> str:
         """
@@ -637,7 +654,7 @@ every {timespan} {{
         # If field null checks are enabled, build null check lines
         if self.add_field_null_check and hasattr(state, "tenzir_null_checked_fields"):
             null_checks = [
-                f"{field} != null" for field in sorted(state.tenzir_null_checked_fields)
+                f"{self._add_optional_chaining_to_field(field)} != null" for field in sorted(state.tenzir_null_checked_fields)
             ]
             if null_checks:
                 null_check_condition = " and ".join(null_checks)
@@ -673,8 +690,8 @@ every {timespan} {{
             drop_fields = ", ".join(seen.values())
             drop_line = f"drop {drop_fields}"
 
-        # Assemble final query: null_checks → assignments → query → drop
-        result_lines = null_check_lines + assignment_lines + [rewritten]
+        # Assemble final query: assignments → null_checks → query → drop
+        result_lines = assignment_lines + null_check_lines + [rewritten]
         if drop_line:
             result_lines.append(drop_line)
 

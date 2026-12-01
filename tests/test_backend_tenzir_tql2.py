@@ -314,7 +314,7 @@ def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            "where fieldA? != null and fieldB? != null\nwhere fieldA? == 12345 and fieldB? == 67890"
+            'fieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA? == 12345 and fieldB_lower == "67890"\ndrop fieldB_lower'
         ]
     )
 
@@ -502,6 +502,98 @@ def test_tenzir_string_match_modifiers(
         detection:
             sel:
                 fieldA|{modifier}: Value
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        # numeric lists must not be lowercased (to_lower() yields null for numbers)
+        ("[4624, 4625]", "where fieldA? != null\nwhere fieldA? in [4624, 4625]"),
+        # quoted digits are strings in Sigma and stay strings
+        (
+            "['4624', '4625']",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["4624", "4625"]\ndrop fieldA_lower',
+        ),
+        # mixed lists are split by type, only strings get to_lower()
+        (
+            "[4624, 'Abc']",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? == 4624 or fieldA_lower == "abc")\ndrop fieldA_lower',
+        ),
+        (
+            "[4624, 4625, 'Abc', 'Def']",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? in [4624, 4625] or fieldA_lower in ["abc", "def"])\ndrop fieldA_lower',
+        ),
+        # pure string lists keep the old behaviour
+        (
+            "['Abc', 'Def']",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["abc", "def"]\ndrop fieldA_lower',
+        ),
+    ],
+)
+def test_tenzir_in_list_value_types(
+    tenzir_backend: TenzirTQL2Backend, values: str, expected: str
+):
+    rule = f"""
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA: {values}
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        ("192.168.1.1", "where fieldA? != null\nwhere fieldA? == 192.168.1.1"),
+        ("'::1'", "where fieldA? != null\nwhere fieldA? == ::1"),
+        (
+            "'2001:DB8::FF00:42:8329'",
+            "where fieldA? != null\nwhere fieldA? == 2001:db8::ff00:42:8329",
+        ),
+        (
+            "['10.0.0.1', '10.0.0.2']",
+            "where fieldA? != null\nwhere fieldA? in [10.0.0.1, 10.0.0.2]",
+        ),
+        (
+            "['10.0.0.1', 'Host']",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? == 10.0.0.1 or fieldA_lower == "host")\ndrop fieldA_lower',
+        ),
+        # not IP addresses: version numbers, out-of-range octets, scoped IPv6
+        (
+            "'2.4.31.566'",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "2.4.31.566"\ndrop fieldA_lower',
+        ),
+        (
+            "'1.2.3'",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "1.2.3"\ndrop fieldA_lower',
+        ),
+        (
+            "'fe80::1%eth0'",
+            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "fe80::1%eth0"\ndrop fieldA_lower',
+        ),
+    ],
+)
+def test_tenzir_ip_literals(
+    tenzir_backend: TenzirTQL2Backend, values: str, expected: str
+):
+    rule = f"""
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA: {values}
             condition: sel
     """
     assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]

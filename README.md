@@ -49,6 +49,27 @@ converted_rules = backend.convert(rules)
 print(converted_rules)
 ```
 
+## Value Types
+
+The backend keeps the types of the Sigma rule and follows Tenzir's default typing.
+Any type conversion of the data belongs in a preceding pipeline, not in the backend.
+
+| Sigma value | Generated TQL |
+|---|---|
+| number (`4624`) | compared as number, never lowercased: `EventID == 4624` |
+| string (`'4624'`, `foo`) | compared as string, case-insensitive via `to_lower()` |
+| IPv4/IPv6 address (`192.168.1.1`, `::1`) | unquoted `ip` literal: `src_ip == 192.168.1.1` |
+| `\|cidr` | `src_ip in 10.0.0.0/8` |
+
+Lists with mixed types are split by type, e.g. `[4624, 'abc']` becomes
+`(EventID == 4624 or EventID_lower == "abc")`.
+
+IP detection uses only pure string parsing from Python's standard library
+(`ipaddress`). No sockets, DNS or network access of any kind is performed.
+Strings that only look like addresses (e.g. the version `2.4.31.566`) stay strings.
+If a field is stored as a string in Tenzir but the rule contains an IP address, normalize
+the field in a preceding pipeline, otherwise the comparison will not match.
+
 ## Advanced Configuration
 
 ### Field Existence Checks

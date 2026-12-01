@@ -1,6 +1,7 @@
 # DCSO - pySigma-backend-tenzir
 # Copyright (c) 2024-2026 DCSO GmbH
 
+import ipaddress
 import re
 from typing import ClassVar, Dict, Tuple, Pattern, List, Optional, Union
 
@@ -15,7 +16,21 @@ from sigma.conditions import (
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
 )
-from sigma.types import SigmaCompareExpression, SigmaRegularExpressionFlag, SigmaString
+from sigma.types import (
+    SigmaCompareExpression,
+    SigmaRegularExpressionFlag,
+    SigmaString,
+)
+
+
+class _TqlLiteral:
+    """A value rendered verbatim (unquoted) in TQL, e.g. an IP address literal."""
+
+    def __init__(self, text: str):
+        self.text = text
+
+    def __str__(self) -> str:
+        return self.text
 
 
 class TenzirTQL2Backend(TextQueryBackend):
@@ -419,26 +434,87 @@ every {timespan} {{
         # Fall back to default OR conversion
         return super().convert_condition_or(cond, state)
 
+    @staticmethod
+    def _ip_literal(value) -> Optional[_TqlLiteral]:
+        """Return a TQL IP literal if the value is a plain IPv4/IPv6 address string.
+
+        Tenzir parses ``192.168.1.1`` as an ip, so it is emitted unquoted and is never
+        lowercased. Only pure string parsing (stdlib ``ipaddress``) is used here; no
+        network access, sockets or DNS lookups are ever performed. Strings that merely
+        look like addresses (e.g. versions such as ``2.4.31.566``) are rejected.
+        """
+        if not (
+            isinstance(value, SigmaString)
+            and len(value.s) == 1
+            and isinstance(value.s[0], str)
+        ):
+            return None
+        text = value.s[0]
+        if "%" in text:  # IPv6 scope ids are not valid TQL ip literals
+            return None
+        try:
+            return _TqlLiteral(str(ipaddress.ip_address(text)))
+        except ValueError:
+            return None
+
     def convert_condition_as_in_expression(
         self, cond: Union[ConditionOR, ConditionAND], state: ConversionState
     ) -> Union[str, DeferredQueryExpression]:
+        """
+        Convert a value list into an in-expression.
 
-        for arg in cond.args:
+        Tenzir's to_lower() only accepts strings and yields null for numbers, IPs and
+        lists, so it is applied only to string values. Types follow the Sigma rule:
+        numbers and IP addresses are compared as-is, strings are lowercased.
+        Mixed lists are split into one expression per type.
+        """
+        args = list(cond.args)
+        numeric_args = []  # numbers and IPs: compared as-is, never lowercased
+        string_args = []
+        for arg in args:
+            if isinstance(arg, ConditionFieldEqualsValueExpression):
+                ip = self._ip_literal(arg.value)
+                if ip is not None:
+                    arg.value = ip
+                    numeric_args.append(arg)
+                    continue
+                if not isinstance(arg.value, SigmaString):
+                    numeric_args.append(arg)  # numbers etc.: never lowercase
+                    continue
+            string_args.append(arg)
+
+        if numeric_args and string_args:
+            parts = []
+            for group in (numeric_args, string_args):
+                if len(group) == 1 and group is numeric_args:
+                    self._track_field_for_null_check(group[0].field, state)
+                    parts.append(
+                        f"{self.escape_and_quote_field(group[0].field)}{self.eq_token}{group[0].value}"
+                    )
+                elif len(group) == 1:
+                    parts.append(self.convert_condition_field_eq_val(group[0], state))
+                else:
+                    parts.append(
+                        self.convert_condition_as_in_expression(
+                            type(cond)(group, cond.source), state
+                        )
+                    )
+            joiner = " or " if isinstance(cond, ConditionOR) else " and "
+            return self.group_expression.format(expr=joiner.join(parts))
+
+        for arg in numeric_args:
+            self._track_field_for_null_check(arg.field, state)
+
+        for arg in string_args:
             if isinstance(arg, ConditionFieldEqualsValueExpression):
                 # Track field for null checks
                 self._track_field_for_null_check(arg.field, state)
 
-                if ".to_lower()" in arg.field:
-                    # Only apply lower() if value is a string type
-                    if hasattr(arg.value, "lower"):
-                        arg.value = arg.value.lower()
-                    continue
-                else:
+                if ".to_lower()" not in arg.field:
                     arg.field = f"{arg.field}.to_lower()"
-                    # Only apply lower() if value is a string type
-                    if hasattr(arg.value, "lower"):
-                        arg.value = arg.value.lower()
-                    continue
+                # Only apply lower() if value is a string type
+                if hasattr(arg.value, "lower"):
+                    arg.value = arg.value.lower()
 
         return super().convert_condition_as_in_expression(cond, state)
 
@@ -448,6 +524,11 @@ every {timespan} {{
         """Conversion of field = string value expressions"""
         # Store the original field for null check tracking
         original_field = cond.field
+
+        ip = self._ip_literal(cond.value)
+        if ip is not None:
+            self._track_field_for_null_check(original_field, state)
+            return f"{self.escape_and_quote_field(cond.field)}{self.eq_token}{ip}"
 
         if ".to_lower()" in cond.field:
             if hasattr(cond.value, "s"):
@@ -466,17 +547,6 @@ every {timespan} {{
             value = super().convert_condition_field_eq_val_str(cond, state)
             if self.wildcard_match_expression is not None and "match_regex" in value:
                 value = value.replace(self.wildcard_multi, ".*")
-            self._track_field_for_null_check(original_field, state)
-            return value
-        elif isinstance(cond.value.s[0], str) and cond.value.s[0].isdigit():
-            value = (
-                super()
-                .convert_condition_field_eq_val_str(cond, state)
-                .replace(
-                    f"{self.str_quote}{cond.value.s[0]}{self.str_quote}",
-                    f"{cond.value.s[0]}",
-                )
-            )
             self._track_field_for_null_check(original_field, state)
             return value
         else:

@@ -47,6 +47,16 @@ def fixture_prepare_test_data():
             {"ipfield": "fe80:0000:0000:0000:0000:0000:0000:beef"},
             {"ipfield": "2603:1080:beef::1"},
             {"ipfield": "10.5.5.5"},
+            {"ipStringField": "192.168.1.1"},  # stored as string, not as ip
+            {"EventID": 4624},
+            {"EventID": 4625},
+            {"EventID": 7},
+            {"strEventID": "4624"},  # stored as string, not as number
+            {"strEventID": "4625"},
+            {"mixedField": 4624},
+            {"mixedField": "Abc"},
+            {"mixedField": "def"},
+            {"version": "2.4.31.566"},
             {"field name": "value"},
             {"textFieldA": "value with spaces"},
             {"textFieldA": "value2 with spaces"},
@@ -561,4 +571,66 @@ class TestTenzirTQL2Connect:
             or item.get("fieldA").endswith("endswithC")
             or item.get("fieldA").endswith("endswith.ext")
             for item in result
+        )
+
+    @pytest.mark.parametrize(
+        "detection, field, expected",
+        [
+            # numbers are searched as numbers, without to_lower()
+            ("EventID: 4624", "EventID", [4624]),
+            ("EventID: [4624, 4625]", "EventID", [4624, 4625]),
+            # types follow Tenzir's typing: number vs. string do not clash silently
+            ("strEventID: '4624'", "strEventID", ["4624"]),
+            ("strEventID: ['4624', '4625']", "strEventID", ["4624", "4625"]),
+            ("strEventID: 4624", "strEventID", []),
+            ("EventID: '4624'", "EventID", []),
+            # mixed lists are split by type
+            ("mixedField: [4624, 'abc']", "mixedField", [4624, "Abc"]),
+            # IP addresses are searched as ip, not as quoted strings
+            ("ipfield: 192.168.1.1", "ipfield", ["192.168.1.1"]),
+            ("ipfield: '2603:1080:beef::1'", "ipfield", ["2603:1080:beef::1"]),
+            (
+                "ipfield: 'FE80::BEEF'",
+                "ipfield",
+                ["fe80::beef"],
+            ),
+            (
+                "ipfield: ['192.168.1.1', '10.5.5.5']",
+                "ipfield",
+                ["192.168.1.1", "10.5.5.5"],
+            ),
+            ("ipfield: ['10.5.5.5', 'nomatch']", "ipfield", ["10.5.5.5"]),
+            # an ip in the rule does not match a field stored as string
+            ("ipStringField: 192.168.1.1", "ipStringField", []),
+            # version numbers are no ip addresses and stay strings
+            ("version: '2.4.31.566'", "version", ["2.4.31.566"]),
+        ],
+    )
+    def test_tenzir_value_types(
+        self,
+        prepare_tenzir_data,
+        tenzir_backend: TenzirTQL2Backend,
+        detection: str,
+        field: str,
+        expected: list,
+    ):
+        rule = SigmaCollection.from_yaml(f"""
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
+                    sel:
+                        {detection}
+                    condition: sel
+            """)
+
+        query = tenzir_backend.convert(rule)[0]
+        result = self.query_backend_hits(
+            query=query, num_wanted=len(expected), data=prepare_tenzir_data
+        )
+
+        assert sorted(str(item.get(field)) for item in result) == sorted(
+            str(value) for value in expected
         )

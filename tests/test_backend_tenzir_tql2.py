@@ -463,3 +463,45 @@ def test_tenzir_endswith_list_to_regex(tenzir_backend: TenzirTQL2Backend):
             'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith.ext|endswith\\\\\\\\foo)$")\ndrop fieldA_lower'
         ]
     )
+
+
+_LOWER = "fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\n"
+
+
+@pytest.mark.parametrize(
+    "modifier, expected",
+    [
+        (
+            "startswith",
+            _LOWER
+            + 'where fieldA_lower.starts_with("value", ignore_case=true)\ndrop fieldA_lower',
+        ),
+        (
+            "endswith",
+            _LOWER
+            + 'where fieldA_lower.ends_with("value", ignore_case=true)\ndrop fieldA_lower',
+        ),
+        (
+            "contains",
+            _LOWER + 'where "value" in fieldA_lower\ndrop fieldA_lower',
+        ),
+        ("startswith|cased", 'where fieldA?.starts_with("Value")'),
+        ("endswith|cased", 'where fieldA?.ends_with("Value")'),
+        ("contains|cased", 'where fieldA?.contains("Value")'),
+    ],
+)
+def test_tenzir_string_match_modifiers(
+    tenzir_backend: TenzirTQL2Backend, modifier: str, expected: str
+):
+    rule = f"""
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|{modifier}: Value
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]

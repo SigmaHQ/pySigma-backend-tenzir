@@ -103,8 +103,8 @@ class TenzirTQL2Backend(TextQueryBackend):
     )
 
     # String matching operators. if none is appropriate eq_token is used.
-    startswith_expression: ClassVar[Optional[str]] = "{field}.starts_with({value})"
-    endswith_expression: ClassVar[Optional[str]] = "{field}.ends_with({value})"
+    startswith_expression: ClassVar[Optional[str]] = "{field}.starts_with({value}, ignore_case=true)"
+    endswith_expression: ClassVar[Optional[str]] = "{field}.ends_with({value}, ignore_case=true)"
     contains_expression: ClassVar[Optional[str]] = "{value} in {field}"
     wildcard_match_expression: ClassVar[Optional[str]] = (
         "{field}.match_regex({value})"  # Special expression if wildcards can't be matched with the eq_token operator
@@ -138,9 +138,9 @@ class TenzirTQL2Backend(TextQueryBackend):
     case_sensitive_match_expression: ClassVar[Optional[str]] = "{field} == {value}"
     # Case sensitive string matching operators similar to standard string matching. If not provided,
     # case_sensitive_match_expression is used.
-    case_sensitive_startswith_expression: ClassVar[Optional[str]] = "{field} == {value}"
-    case_sensitive_endswith_expression: ClassVar[Optional[str]] = "{field} == {value}"
-    case_sensitive_contains_expression: ClassVar[Optional[str]] = "{field} == {value}"
+    case_sensitive_startswith_expression: ClassVar[Optional[str]] = "{field}.starts_with({value})"
+    case_sensitive_endswith_expression: ClassVar[Optional[str]] = "{field}.ends_with({value})"
+    case_sensitive_contains_expression: ClassVar[Optional[str]] = "{field}.contains({value})"
 
     # CIDR expressions: define CIDR matching if backend has native support. Else pySigma expands
     # CIDR values into string wildcard matches.

@@ -27,7 +27,7 @@ def test_tenzir_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea" and fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea" and fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -48,7 +48,7 @@ def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea" or fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea" or fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -72,7 +72,7 @@ def test_tenzir_and_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere (fieldA_lower in ["valuea1", "valuea2"]) and (fieldB_lower in ["valueb1", "valueb2"])\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere (fieldA_lower in ["valuea1", "valuea2"]) and (fieldB_lower in ["valueb1", "valueb2"])\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -95,7 +95,7 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" or fieldA_lower == "valuea2" and fieldB_lower == "valueb2"\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" or fieldA_lower == "valuea2" and fieldB_lower == "valueb2"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -118,7 +118,7 @@ def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel1 and not sel2
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" and not (fieldA_lower == "valuea2" and fieldB_lower == "valueb2")\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" and not (fieldA_lower == "valuea2" and fieldB_lower == "valueb2")\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -140,7 +140,7 @@ def test_tenzir_in_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["valuea", "valueb", "valuec"]\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower in ["valuea", "valueb", "valuec"]\ndrop fieldA_lower'
         ]
     )
 
@@ -161,7 +161,7 @@ def test_tenzir_in_contains_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
         ]
     )
 
@@ -182,7 +182,7 @@ def test_tenzir_in_contains_wildcard_expression(tenzir_backend: TenzirTQL2Backen
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere "valuea" in fieldA_lower or "valueb" in fieldA_lower\ndrop fieldA_lower'
         ]
     )
 
@@ -202,7 +202,7 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB_lower == "foo"\ndrop fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB_lower == "foo"\ndrop fieldB_lower'
         ]
     )
 
@@ -256,7 +256,7 @@ def test_tenzir_value_escaping(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
         ]
     )
 
@@ -275,7 +275,7 @@ def test_tenzir_tolower(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "valuea"\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "valuea"\ndrop fieldA_lower'
         ]
     )
 
@@ -294,7 +294,7 @@ def test_tenzir_tolower_escaping(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "c:\\\\test\\\\test.exe"\ndrop fieldA_lower'
         ]
     )
 
@@ -314,7 +314,7 @@ def test_tenzir_onlynum_toint(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldB_lower = fieldB?.to_lower()\nwhere fieldA? != null and fieldB? != null\nwhere fieldA? == 12345 and fieldB_lower == "67890"\ndrop fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA? == 12345 and fieldB_lower == "67890"\ndrop fieldB_lower'
         ]
     )
 
@@ -349,7 +349,7 @@ def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
                     condition: sel
             """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower.match_regex(".*lorem.*dolor.*")\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower.match_regex(".*lorem.*dolor.*")\ndrop fieldA_lower'
         ]
     )
 
@@ -460,12 +460,12 @@ def test_tenzir_endswith_list_to_regex(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith.ext|endswith\\\\\\\\foo)$")\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith.ext|endswith\\\\\\\\foo)$")\ndrop fieldA_lower'
         ]
     )
 
 
-_LOWER = "fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\n"
+_LOWER = "where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\n"
 
 
 @pytest.mark.parametrize(
@@ -515,21 +515,21 @@ def test_tenzir_string_match_modifiers(
         # quoted digits are strings in Sigma and stay strings
         (
             "['4624', '4625']",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["4624", "4625"]\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower in ["4624", "4625"]\ndrop fieldA_lower',
         ),
         # mixed lists are split by type, only strings get to_lower()
         (
             "[4624, 'Abc']",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? == 4624 or fieldA_lower == "abc")\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere (fieldA? == 4624 or fieldA_lower == "abc")\ndrop fieldA_lower',
         ),
         (
             "[4624, 4625, 'Abc', 'Def']",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? in [4624, 4625] or fieldA_lower in ["abc", "def"])\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere (fieldA? in [4624, 4625] or fieldA_lower in ["abc", "def"])\ndrop fieldA_lower',
         ),
         # pure string lists keep the old behaviour
         (
             "['Abc', 'Def']",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower in ["abc", "def"]\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower in ["abc", "def"]\ndrop fieldA_lower',
         ),
     ],
 )
@@ -565,20 +565,20 @@ def test_tenzir_in_list_value_types(
         ),
         (
             "['10.0.0.1', 'Host']",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere (fieldA? == 10.0.0.1 or fieldA_lower == "host")\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere (fieldA? == 10.0.0.1 or fieldA_lower == "host")\ndrop fieldA_lower',
         ),
         # not IP addresses: version numbers, out-of-range octets, scoped IPv6
         (
             "'2.4.31.566'",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "2.4.31.566"\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "2.4.31.566"\ndrop fieldA_lower',
         ),
         (
             "'1.2.3'",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "1.2.3"\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "1.2.3"\ndrop fieldA_lower',
         ),
         (
             "'fe80::1%eth0'",
-            'fieldA_lower = fieldA?.to_lower()\nwhere fieldA? != null\nwhere fieldA_lower == "fe80::1%eth0"\ndrop fieldA_lower',
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "fe80::1%eth0"\ndrop fieldA_lower',
         ),
     ],
 )

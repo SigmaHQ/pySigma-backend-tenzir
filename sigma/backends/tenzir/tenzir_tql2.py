@@ -763,8 +763,9 @@ every {timespan} {{
             drop_fields = ", ".join(seen.values())
             drop_line = f"drop {drop_fields}"
 
-        # Assemble final query: assignments → null_checks → query → drop
-        result_lines = assignment_lines + null_check_lines + [rewritten]
+        # Assemble final query: null_checks → assignments → query → drop
+        # The null checks come first so to_lower() is never evaluated on null fields.
+        result_lines = null_check_lines + assignment_lines + [rewritten]
         if drop_line:
             result_lines.append(drop_line)
 

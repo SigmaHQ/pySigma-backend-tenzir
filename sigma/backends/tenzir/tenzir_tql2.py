@@ -654,8 +654,7 @@ every {timespan} {{
         # If field null checks are enabled, build null check lines
         if self.add_field_null_check and hasattr(state, "tenzir_null_checked_fields"):
             null_checks = [
-                f"{self._add_optional_chaining_to_field(field)} != null"
-                for field in sorted(state.tenzir_null_checked_fields)
+                f"{self._add_optional_chaining_to_field(field)} != null" for field in sorted(state.tenzir_null_checked_fields)
             ]
             if null_checks:
                 null_check_condition = " and ".join(null_checks)

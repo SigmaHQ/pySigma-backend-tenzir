@@ -40,9 +40,7 @@ class TenzirTQL2Backend(TextQueryBackend):
         False
     )
 
-    precedence: ClassVar[
-        tuple[type[ConditionItem], type[ConditionItem], type[ConditionItem]]
-    ] = (
+    precedence: ClassVar[tuple[type[ConditionItem], type[ConditionItem], type[ConditionItem]]] = (
         ConditionNOT,
         ConditionAND,
         ConditionOR,
@@ -56,9 +54,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     or_token: ClassVar[str] = "or"
     and_token: ClassVar[str] = "and"
     not_token: ClassVar[str] = "not"
-    eq_token: ClassVar[str] = (
-        " == "  # Token inserted between field and value (without separator)
-    )
+    eq_token: ClassVar[str] = " == "  # Token inserted between field and value (without separator)
 
     # String output
     ## Fields
@@ -77,36 +73,24 @@ class TenzirTQL2Backend(TextQueryBackend):
     field_escape: ClassVar[str | None] = (
         "\\"  # Character to escape particular parts defined in field_escape_pattern.
     )
-    field_escape_quote: ClassVar[bool] = (
-        True  # Escape quote string defined in field_quote
-    )
+    field_escape_quote: ClassVar[bool] = True  # Escape quote string defined in field_quote
     field_escape_pattern: ClassVar[Pattern | None] = re.compile(
         "\\s"
     )  # All matches of this pattern are prepended with the string contained in field_escape.
 
     ## Values
-    str_quote: ClassVar[str] = (
-        '"'  # string quoting character (added as escaping character)
-    )
+    str_quote: ClassVar[str] = '"'  # string quoting character (added as escaping character)
     escape_char: ClassVar[str | None] = (
         "\\"  # Escaping character for special characters inside string
     )
-    wildcard_multi: ClassVar[str | None] = (
-        "*"  # Character used as multi-character wildcard
-    )
-    wildcard_single: ClassVar[str | None] = (
-        "*"  # Character used as single-character wildcard
-    )
-    add_escaped: ClassVar[str] = (
-        "\\"  # Characters quoted in addition to wildcards and string quote
-    )
+    wildcard_multi: ClassVar[str | None] = "*"  # Character used as multi-character wildcard
+    wildcard_single: ClassVar[str | None] = "*"  # Character used as single-character wildcard
+    add_escaped: ClassVar[str] = "\\"  # Characters quoted in addition to wildcards and string quote
     filter_chars: ClassVar[str] = ""  # Characters filtered
-    bool_values: ClassVar[dict[bool, str | None]] = (
-        {  # Values to which boolean values are mapped.
-            True: "true",
-            False: "false",
-        }
-    )
+    bool_values: ClassVar[dict[bool, str | None]] = {  # Values to which boolean values are mapped.
+        True: "true",
+        False: "false",
+    }
 
     # String matching operators. if none is appropriate eq_token is used.
     startswith_expression: ClassVar[str | None] = "{field}.starts_with({value}, ignore_case=true)"
@@ -121,9 +105,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
     re_expression: ClassVar[str | None] = '{field}.match_regex("(?i:{regex})")'
-    re_escape_char: ClassVar[str] = (
-        "\\"  # Character used for escaping in regular expressions
-    )
+    re_escape_char: ClassVar[str] = "\\"  # Character used for escaping in regular expressions
     re_escape: ClassVar[list[str]] = []  # List of strings that are escaped
     re_escape_escape_char: bool = True  # If True, the escape character is also escaped
     re_flag_prefix: bool = (
@@ -133,11 +115,13 @@ class TenzirTQL2Backend(TextQueryBackend):
     # flag_x placeholders in re_expression template.
     # By default, i, m and s are defined. If a flag is not supported by the target query language,
     # remove it from re_flags or don't define it to ensure proper error handling in case of appearance.
-    re_flags: dict[SigmaRegularExpressionFlag, str] = {  # noqa: RUF012 (not a ClassVar in the base class)
-        SigmaRegularExpressionFlag.IGNORECASE: "i",
-        SigmaRegularExpressionFlag.MULTILINE: "m",
-        SigmaRegularExpressionFlag.DOTALL: "s",
-    }
+    re_flags: dict[SigmaRegularExpressionFlag, str] = (
+        {  # noqa: RUF012 (not a ClassVar in the base class)
+            SigmaRegularExpressionFlag.IGNORECASE: "i",
+            SigmaRegularExpressionFlag.MULTILINE: "m",
+            SigmaRegularExpressionFlag.DOTALL: "s",
+        }
+    )
 
     # Case sensitive string matching expression. String is quoted/escaped like a normal string.
     # Placeholders {field} and {value} are replaced with field name and quoted/escaped string.
@@ -159,9 +143,7 @@ class TenzirTQL2Backend(TextQueryBackend):
         "{field}{operator}{value}"  # Compare operation query as format string with placeholders {field}, {operator} and {value}
     )
     # Mapping between CompareOperators elements and strings used as replacement for {operator} in compare_op_expression
-    compare_operators: ClassVar[
-        dict[CompareOperators, str] | None
-    ] = {
+    compare_operators: ClassVar[dict[CompareOperators, str] | None] = {
         CompareOperators.LT: "<",
         CompareOperators.LTE: "<=",
         CompareOperators.GT: ">",
@@ -232,12 +214,8 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     correlation_search_single_rule_expression: ClassVar[str | None] = "{query}"
     correlation_search_multi_rule_expression: ClassVar[str | None] = "{queries}"
-    correlation_search_multi_rule_query_expression: ClassVar[str | None] = (
-        "({query})"
-    )
-    correlation_search_multi_rule_query_expression_joiner: ClassVar[str | None] = (
-        " or "
-    )
+    correlation_search_multi_rule_query_expression: ClassVar[str | None] = "({query})"
+    correlation_search_multi_rule_query_expression_joiner: ClassVar[str | None] = " or "
 
     typing_expression: ClassVar[str | None] = "| eval event_type=case({queries})"
     typing_rule_query_expression: ClassVar[str | None] = '{query}, "{ruleid}"'
@@ -247,22 +225,18 @@ class TenzirTQL2Backend(TextQueryBackend):
     # correlation_search_field_normalization_expression: ClassVar[str] = " | rename {field} as {alias}"
     # correlation_search_field_normalization_expression_joiner: ClassVar[str] = ""
 
-    event_count_aggregation_expression: ClassVar[dict[str, str] | None] = {
-        "stats": """
+    event_count_aggregation_expression: ClassVar[dict[str, str] | None] = {"stats": """
 every {timespan} {{
   ts = round(time, {timespan})
   summarize ts, event_count=count_distinct({field}), {groupby}
 }}
-"""
-    }
-    value_count_aggregation_expression: ClassVar[dict[str, str] | None] = {
-        "stats": """
+"""}
+    value_count_aggregation_expression: ClassVar[dict[str, str] | None] = {"stats": """
 every {timespan} {{
   ts = round(time, {timespan})
   summarize ts, aggr_field=distinct({field}){groupby}
 }}
-"""
-    }
+"""}
     temporal_aggregation_expression: ClassVar[dict[str, str] | None] = {
         "stats": "| eval timebucket=date_trunc({timespan}, @timestamp) | stats event_type_count=count_distinct(event_type){groupby}"
     }
@@ -277,19 +251,13 @@ every {timespan} {{
         "y": "y",
     }
 
-    referenced_rules_expression: ClassVar[dict[str, str] | None] = {
-        "stats": "{ruleid}"
-    }
-    referenced_rules_expression_joiner: ClassVar[dict[str, str] | None] = {
-        "stats": ","
-    }
+    referenced_rules_expression: ClassVar[dict[str, str] | None] = {"stats": "{ruleid}"}
+    referenced_rules_expression_joiner: ClassVar[dict[str, str] | None] = {"stats": ","}
 
     groupby_expression_nofield: ClassVar = {"stats": " "}
     groupby_expression: ClassVar[dict[str, str] | None] = {"stats": "{fields}"}
     groupby_field_expression: ClassVar[dict[str, str] | None] = {"stats": "{field}"}
-    groupby_field_expression_joiner: ClassVar[dict[str, str] | None] = {
-        "stats": ", "
-    }
+    groupby_field_expression_joiner: ClassVar[dict[str, str] | None] = {"stats": ", "}
 
     event_count_condition_expression: ClassVar[dict[str, str] | None] = {
         "stats": "where event_count {op} {count}"
@@ -366,11 +334,7 @@ every {timespan} {{
         Returns None if optimization cannot be applied.
         """
         # Check all args are endswith expressions for the same field
-        args = [
-            arg
-            for arg in cond.args
-            if isinstance(arg, ConditionFieldEqualsValueExpression)
-        ]
+        args = [arg for arg in cond.args if isinstance(arg, ConditionFieldEqualsValueExpression)]
         if not args or len(args) != len(cond.args):
             return None
 
@@ -441,9 +405,7 @@ every {timespan} {{
         look like addresses (e.g. versions such as ``2.4.31.566``) are rejected.
         """
         if not (
-            isinstance(value, SigmaString)
-            and len(value.s) == 1
-            and isinstance(value.s[0], str)
+            isinstance(value, SigmaString) and len(value.s) == 1 and isinstance(value.s[0], str)
         ):
             return None
         text = value.s[0]
@@ -457,9 +419,7 @@ every {timespan} {{
     @staticmethod
     def _lowercase_value(value: SigmaString) -> None:
         """Lowercase the plain string parts of a SigmaString in place (wildcards stay)."""
-        value.s = [
-            item.lower() if isinstance(item, str) else item for item in value.s
-        ]
+        value.s = [item.lower() if isinstance(item, str) else item for item in value.s]
 
     def _convert_literal_in_expression(
         self,
@@ -479,14 +439,10 @@ every {timespan} {{
             or self.or_in_operator is None
             or self.and_in_operator is None
         ):
-            raise NotImplementedError(
-                "Field in list expressions are not supported by the backend"
-            )
+            raise NotImplementedError("Field in list expressions are not supported by the backend")
         return self.field_in_list_expression.format(
             field=field,
-            op=self.or_in_operator
-            if isinstance(cond, ConditionOR)
-            else self.and_in_operator,
+            op=self.or_in_operator if isinstance(cond, ConditionOR) else self.and_in_operator,
             list=self.list_separator.join(literal for _, literal in literals),
         )
 
@@ -527,9 +483,7 @@ every {timespan} {{
                 self._convert_literal_in_expression(literals, cond, state),
                 str(string_part),
             ]
-            return (self.group_expression or "({expr})").format(
-                expr=joiner.join(parts)
-            )
+            return (self.group_expression or "({expr})").format(expr=joiner.join(parts))
 
         if literals:
             return self._convert_literal_in_expression(literals, cond, state)
@@ -661,8 +615,7 @@ every {timespan} {{
             # dot at all (e.g. 'fieldA' in 'where fieldA != null').
             # These appear after: 'where ', 'and ', 'or ', 'not ', '('
             result = re.sub(
-                r"(?:(?<=where )|(?<=and )|(?<=or )|(?<=not )|(?<=\())"
-                r"(\w[\w-]*)(?![\w.(|?-])",
+                r"(?:(?<=where )|(?<=and )|(?<=or )|(?<=not )|(?<=\())" r"(\w[\w-]*)(?![\w.(|?-])",
                 trail_repl,
                 result,
             )

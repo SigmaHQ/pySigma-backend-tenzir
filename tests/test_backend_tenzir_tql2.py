@@ -473,13 +473,11 @@ _LOWER = "where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\n"
     [
         (
             "startswith",
-            _LOWER
-            + 'where fieldA_lower.starts_with("value", ignore_case=true)\ndrop fieldA_lower',
+            _LOWER + 'where fieldA_lower.starts_with("value", ignore_case=true)\ndrop fieldA_lower',
         ),
         (
             "endswith",
-            _LOWER
-            + 'where fieldA_lower.ends_with("value", ignore_case=true)\ndrop fieldA_lower',
+            _LOWER + 'where fieldA_lower.ends_with("value", ignore_case=true)\ndrop fieldA_lower',
         ),
         (
             "contains",
@@ -533,9 +531,7 @@ def test_tenzir_string_match_modifiers(
         ),
     ],
 )
-def test_tenzir_in_list_value_types(
-    tenzir_backend: TenzirTQL2Backend, values: str, expected: str
-):
+def test_tenzir_in_list_value_types(tenzir_backend: TenzirTQL2Backend, values: str, expected: str):
     rule = f"""
         title: Test
         status: test
@@ -582,9 +578,7 @@ def test_tenzir_in_list_value_types(
         ),
     ],
 )
-def test_tenzir_ip_literals(
-    tenzir_backend: TenzirTQL2Backend, values: str, expected: str
-):
+def test_tenzir_ip_literals(tenzir_backend: TenzirTQL2Backend, values: str, expected: str):
     rule = f"""
         title: Test
         status: test

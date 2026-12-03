@@ -130,9 +130,7 @@ class TestTenzirTQL2Connect:
                 if key == "ipfield":  # Remove quotes for IP fields
                     formatted_item[key] = value
                 else:
-                    formatted_item[key] = json.dumps(
-                        value
-                    )  # Properly escape other fields
+                    formatted_item[key] = json.dumps(value)  # Properly escape other fields
             formatted_items.append(
                 f"{{{', '.join(f'{json.dumps(k)}: {v}' for k, v in formatted_item.items())}}}"
             )
@@ -186,18 +184,13 @@ class TestTenzirTQL2Connect:
                     condition: sel
             """)
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(
-            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB"
-            for item in result
+            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB" for item in result
         )
 
-    def test_tenzir_or_expression(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_or_expression(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -213,17 +206,12 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
         assert any(
-            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB"
-            for item in result
+            item.get("fieldA") == "valueA" and item.get("fieldB") == "valueB" for item in result
         )
 
-    def test_tenzir_and_or_expression(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_and_or_expression(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -242,9 +230,7 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=2, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=2, data=prepare_tenzir_data)
 
         assert any(
             item.get("fieldA") == "valueA1"
@@ -254,9 +240,7 @@ class TestTenzirTQL2Connect:
             for item in result
         )
 
-    def test_tenzir_or_and_expression(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_or_and_expression(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -273,9 +257,7 @@ class TestTenzirTQL2Connect:
                     condition: 1 of sel*
             """)
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=2, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=2, data=prepare_tenzir_data)
 
         assert any(
             item.get("fieldA") == "valueA1"
@@ -285,9 +267,7 @@ class TestTenzirTQL2Connect:
             for item in result
         )
 
-    def test_tenzir_in_or_expression(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_in_or_expression(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -304,9 +284,7 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=2, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=2, data=prepare_tenzir_data)
 
         assert any(
             item.get("fieldA") == "valueA"
@@ -334,9 +312,7 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=4, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=4, data=prepare_tenzir_data)
 
         assert any(
             item.get("fieldA") == "valueA"
@@ -362,9 +338,7 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(item.get("fieldA") == "-parameter" for item in result)
 
@@ -385,15 +359,11 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(item.get("fieldA") == "-parameter" for item in result)
 
-    def test_tenzir_regex_query(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_regex_query(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -408,18 +378,14 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(
             item.get("fieldB") == "foo" and re.match(r"foo.*bar", item.get("fieldA"))
             for item in result
         )
 
-    def test_tenzir_cidr_query(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_cidr_query(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -433,13 +399,10 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(
-            ipaddress.ip_address(item.get("ipfield"))
-            in ipaddress.ip_network("192.168.0.0/16")
+            ipaddress.ip_address(item.get("ipfield")) in ipaddress.ip_network("192.168.0.0/16")
             for item in result
         )
 
@@ -463,9 +426,7 @@ class TestTenzirTQL2Connect:
     #     query = tenzir_backend.convert(rule)[0]
     #     self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
-    def test_tenzir_value_escaping(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_value_escaping(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -481,9 +442,7 @@ class TestTenzirTQL2Connect:
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
-    def test_tenzir_tolower(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_tolower(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -498,9 +457,7 @@ class TestTenzirTQL2Connect:
         query = tenzir_backend.convert(rule)[0]
         self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
-    def test_tenzir_tolower_escaping(
-        self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend
-    ):
+    def test_tenzir_tolower_escaping(self, prepare_tenzir_data, tenzir_backend: TenzirTQL2Backend):
         rule = SigmaCollection.from_yaml("""
                 title: Test
                 status: test
@@ -532,13 +489,10 @@ class TestTenzirTQL2Connect:
             """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=1, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=1, data=prepare_tenzir_data)
 
         assert all(
-            item.get("fieldA")
-            == "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+            item.get("fieldA") == "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
             for item in result
         )
 
@@ -562,9 +516,7 @@ class TestTenzirTQL2Connect:
                 """)
 
         query = tenzir_backend.convert(rule)[0]
-        result = self.query_backend_hits(
-            query=query, num_wanted=4, data=prepare_tenzir_data
-        )
+        result = self.query_backend_hits(query=query, num_wanted=4, data=prepare_tenzir_data)
         assert any(
             item.get("fieldA").endswith("endswithA")
             or item.get("fieldA").endswith("endswithB")

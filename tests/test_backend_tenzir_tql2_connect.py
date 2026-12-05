@@ -676,10 +676,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {2, 4},
             id="not-missing-field",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="The null check (field? != null) is also applied to negated conditions, so events without the field don't match",
-            ),
         ),
         pytest.param(
             """
@@ -691,10 +687,17 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {2, 4},
             id="not-filter-missing-field",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="The null check (field? != null) is also applied to negated conditions, so events without the field don't match",
-            ),
+        ),
+        pytest.param(
+            """
+        sel1:
+            fieldB: other
+        sel2:
+            text|startswith: star
+        condition: 1 of sel*
+""",
+            {2, 4},
+            id="or-different-fields",
         ),
         pytest.param(
             """

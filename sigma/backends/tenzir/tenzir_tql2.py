@@ -294,10 +294,54 @@ every {timespan} {{
         processing_state = cast(dict[str, Any], state.processing_state)
         return processing_state.setdefault("tenzir_null_checked_fields", set())
 
-    def _track_field_for_null_check(self, field: str, state: ConversionState) -> None:
+    @staticmethod
+    def _base_field(field: str) -> str:
+        """Field name without the .to_lower() suffix added during conversion."""
+        return field.replace(".to_lower()", "")
+
+    @classmethod
+    def _condition_fields(cls, item: Any) -> set[str] | None:
+        """
+        Return the fields referenced by a condition (sub)tree or None if it contains an item
+        without a field, e.g. a keyword (value-only) expression.
+        """
+        if isinstance(item, ConditionFieldEqualsValueExpression):
+            return {cls._base_field(item.field)}
+        args = getattr(item, "args", None)
+        if args is None:
+            return None
+        fields: set[str] = set()
+        for arg in args:
+            arg_fields = cls._condition_fields(arg)
+            if arg_fields is None:
+                return None
+            fields |= arg_fields
+        return fields
+
+    @classmethod
+    def _null_check_keeps_semantics(cls, field: str, cond: Any) -> bool:
+        """
+        A null check for a field in front of the query must not change which events match.
+        This is only the case if the field is required by the whole condition: all enclosing
+        conditions are AND conditions or OR conditions that only refer to the same field (value
+        lists). Below a NOT or an OR over different fields, events without the field can match.
+        """
+        field = cls._base_field(field)
+        node = getattr(cond, "parent", None)
+        while node is not None:  # parents also include detection items and identifiers
+            if isinstance(node, ConditionNOT):
+                return False
+            if isinstance(node, ConditionOR) and cls._condition_fields(node) != {field}:
+                return False
+            node = getattr(node, "parent", None)
+        return True
+
+    def _track_field_for_null_check(self, field: str, state: ConversionState, cond: Any) -> None:
         """
         Tracks a field name for null checks to be applied in finalize_query_default().
         This ensures each field is checked for null only once, even if it appears multiple times.
+        Fields are only tracked if the null check doesn't change the semantics of the query (see
+        _null_check_keeps_semantics()).
 
         Example:
             Input fields: EventID, EventID, ProcessName
@@ -307,6 +351,8 @@ every {timespan} {{
                    where <main_query>
         """
         if not self.add_field_null_check or isinstance(state, DeferredQueryExpression):
+            return
+        if not self._null_check_keeps_semantics(field, cond):
             return
 
         if "to_lower()" in field:
@@ -374,7 +420,7 @@ every {timespan} {{
         pattern = f"({'|'.join(suffixes)})$"
 
         # Track field for null checks
-        self._track_field_for_null_check(field, state)
+        self._track_field_for_null_check(field, state, cond)
 
         # Apply to_lower to field if not already present
         if ".to_lower()" not in field:
@@ -432,7 +478,7 @@ every {timespan} {{
     ) -> str:
         """Render values that are compared as-is (numbers, IPs): never lowercased."""
         for arg, _ in literals:
-            self._track_field_for_null_check(arg.field, state)
+            self._track_field_for_null_check(arg.field, state, arg)
         field = self.escape_and_quote_field(literals[0][0].field)
         if len(literals) == 1:
             return f"{field}{self.eq_token}{literals[0][1]}"
@@ -493,7 +539,7 @@ every {timespan} {{
 
         for arg in string_args:
             # Track field for null checks
-            self._track_field_for_null_check(arg.field, state)
+            self._track_field_for_null_check(arg.field, state, arg)
 
             if ".to_lower()" not in arg.field:
                 arg.field = f"{arg.field}.to_lower()"
@@ -511,7 +557,7 @@ every {timespan} {{
 
         ip = self._ip_literal(cond.value)
         if ip is not None:
-            self._track_field_for_null_check(original_field, state)
+            self._track_field_for_null_check(original_field, state, cond)
             return f"{self.escape_and_quote_field(cond.field)}{self.eq_token}{ip}"
 
         if ".to_lower()" not in cond.field:
@@ -524,7 +570,7 @@ every {timespan} {{
             )
         else:
             value = super().convert_condition_field_eq_val_str(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_str_case_sensitive(
@@ -795,7 +841,7 @@ every {timespan} {{
         """Conversion of field = number value expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_num(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_bool(
@@ -804,7 +850,7 @@ every {timespan} {{
         """Conversion of field = bool value expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_bool(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_re(
@@ -813,7 +859,7 @@ every {timespan} {{
         """Conversion of field matches regex expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_re(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_cidr(
@@ -822,7 +868,7 @@ every {timespan} {{
         """Conversion of field CIDR match expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_cidr(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_compare_op_val(
@@ -831,7 +877,7 @@ every {timespan} {{
         """Conversion of field compare operator expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_compare_op_val(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def finalize_output_default(self, queries: list[Any]) -> Any:

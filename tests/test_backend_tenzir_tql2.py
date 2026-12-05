@@ -48,7 +48,7 @@ def test_tenzir_or_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea" or fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea" or fieldB_lower == "valueb"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -95,7 +95,7 @@ def test_tenzir_or_and_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: 1 of sel*
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" or fieldA_lower == "valuea2" and fieldB_lower == "valueb2"\ndrop fieldA_lower, fieldB_lower'
+            'fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" or fieldA_lower == "valuea2" and fieldB_lower == "valueb2"\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -600,8 +600,7 @@ def test_tenzir_ip_literals(tenzir_backend: TenzirTQL2Backend, values: str, expe
         ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
         (
             "'c:\\\\windows\\\\*\\\\cmd.exe'",
-            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*'
-            '\\\\\\\\cmd\\\\.exe$")',
+            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*' '\\\\\\\\cmd\\\\.exe$")',
         ),
         ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
         ("'star\\*'", 'fieldA_lower == "star*"'),
@@ -621,3 +620,36 @@ def test_tenzir_wildcard_values(tenzir_backend: TenzirTQL2Backend, value: str, e
                 condition: sel
         """))[0]
     assert query.split("\n")[2] == f"where {expected}"
+
+
+def test_tenzir_null_check_not_applied_to_negated_and_or_fields(tenzir_backend: TenzirTQL2Backend):
+    assert (
+        tenzir_backend.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: valueA
+                    fieldB:
+                        - valueB1
+                        - valueB2
+                filter1:
+                    fieldC: valueC
+                filter2:
+                    fieldD: valueD
+                condition: sel and not (filter1 or filter2)
+        """))
+        == [
+            "where fieldA? != null and fieldB? != null\n"
+            "fieldA_lower = fieldA?.to_lower()\n"
+            "fieldB_lower = fieldB?.to_lower()\n"
+            "fieldC_lower = fieldC?.to_lower()\n"
+            "fieldD_lower = fieldD?.to_lower()\n"
+            'where fieldA_lower == "valuea" and (fieldB_lower in ["valueb1", "valueb2"]) and '
+            'not (fieldC_lower == "valuec" or fieldD_lower == "valued")\n'
+            "drop fieldA_lower, fieldB_lower, fieldC_lower, fieldD_lower"
+        ]
+    )

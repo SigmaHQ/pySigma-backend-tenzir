@@ -96,6 +96,9 @@ When enabled, the backend automatically generates null existence checks for all 
 1. **Deduplicated**: Each field is checked only once, even if it appears multiple times in the detection rule
 2. **Separated**: Null checks are output as separate `where` line before the main query
 3. **Sorted**: Fields are sorted alphabetically for consistent output
+4. **Semantics-preserving**: Only fields required by the whole condition are checked. Fields that only appear
+   in a negated condition (e.g. `selection and not filter`) or in an `or` over different fields can be missing
+   in matching events and are therefore not checked.
 
 **Example:**
 

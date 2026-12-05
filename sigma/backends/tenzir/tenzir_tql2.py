@@ -17,10 +17,12 @@ from sigma.conversion.base import TextQueryBackend
 from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.conversion.state import ConversionState
 from sigma.rule import SigmaRule
+from sigma.exceptions import SigmaValueError
 from sigma.types import (
     CompareOperators,
     SigmaRegularExpressionFlag,
     SigmaString,
+    SpecialChars,
 )
 
 
@@ -96,9 +98,9 @@ class TenzirTQL2Backend(TextQueryBackend):
     startswith_expression: ClassVar[str | None] = "{field}.starts_with({value}, ignore_case=true)"
     endswith_expression: ClassVar[str | None] = "{field}.ends_with({value}, ignore_case=true)"
     contains_expression: ClassVar[str | None] = "{value} in {field}"
-    wildcard_match_expression: ClassVar[str | None] = (
-        "{field}.match_regex({value})"  # Special expression if wildcards can't be matched with the eq_token operator
-    )
+    # Values with wildcards that can't be matched with the expressions above are converted into an
+    # anchored regular expression. {regex} is the regular expression as content of a TQL string.
+    wildcard_match_expression: ClassVar[str | None] = '{field}.match_regex("(?s)^{regex}$")'
 
     # Regular expressions
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
@@ -133,6 +135,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     case_sensitive_startswith_expression: ClassVar[str | None] = "{field}.starts_with({value})"
     case_sensitive_endswith_expression: ClassVar[str | None] = "{field}.ends_with({value})"
     case_sensitive_contains_expression: ClassVar[str | None] = "{field}.contains({value})"
+    case_sensitive_wildcard_match_expression: ClassVar[str] = '{field}.match_regex("(?s)^{regex}$")'
 
     # CIDR expressions: define CIDR matching if backend has native support. Else pySigma expands
     # CIDR values into string wildcard matches.
@@ -293,10 +296,54 @@ every {timespan} {{
         processing_state = cast(dict[str, Any], state.processing_state)
         return processing_state.setdefault("tenzir_null_checked_fields", set())
 
-    def _track_field_for_null_check(self, field: str, state: ConversionState) -> None:
+    @staticmethod
+    def _base_field(field: str) -> str:
+        """Field name without the .to_lower() suffix added during conversion."""
+        return field.replace(".to_lower()", "")
+
+    @classmethod
+    def _condition_fields(cls, item: Any) -> set[str] | None:
+        """
+        Return the fields referenced by a condition (sub)tree or None if it contains an item
+        without a field, e.g. a keyword (value-only) expression.
+        """
+        if isinstance(item, ConditionFieldEqualsValueExpression):
+            return {cls._base_field(item.field)}
+        args = getattr(item, "args", None)
+        if args is None:
+            return None
+        fields: set[str] = set()
+        for arg in args:
+            arg_fields = cls._condition_fields(arg)
+            if arg_fields is None:
+                return None
+            fields |= arg_fields
+        return fields
+
+    @classmethod
+    def _null_check_keeps_semantics(cls, field: str, cond: Any) -> bool:
+        """
+        A null check for a field in front of the query must not change which events match.
+        This is only the case if the field is required by the whole condition: all enclosing
+        conditions are AND conditions or OR conditions that only refer to the same field (value
+        lists). Below a NOT or an OR over different fields, events without the field can match.
+        """
+        field = cls._base_field(field)
+        node = getattr(cond, "parent", None)
+        while node is not None:  # parents also include detection items and identifiers
+            if isinstance(node, ConditionNOT):
+                return False
+            if isinstance(node, ConditionOR) and cls._condition_fields(node) != {field}:
+                return False
+            node = getattr(node, "parent", None)
+        return True
+
+    def _track_field_for_null_check(self, field: str, state: ConversionState, cond: Any) -> None:
         """
         Tracks a field name for null checks to be applied in finalize_query_default().
         This ensures each field is checked for null only once, even if it appears multiple times.
+        Fields are only tracked if the null check doesn't change the semantics of the query (see
+        _null_check_keeps_semantics()).
 
         Example:
             Input fields: EventID, EventID, ProcessName
@@ -306,6 +353,8 @@ every {timespan} {{
                    where <main_query>
         """
         if not self.add_field_null_check or isinstance(state, DeferredQueryExpression):
+            return
+        if not self._null_check_keeps_semantics(field, cond):
             return
 
         if "to_lower()" in field:
@@ -375,7 +424,7 @@ every {timespan} {{
         pattern = f"({'|'.join(suffixes)})$"
 
         # Track field for null checks
-        self._track_field_for_null_check(field, state)
+        self._track_field_for_null_check(field, state, cond)
 
         # Apply to_lower to field if not already present
         if ".to_lower()" not in field:
@@ -433,7 +482,7 @@ every {timespan} {{
     ) -> str:
         """Render values that are compared as-is (numbers, IPs): never lowercased."""
         for arg, _ in literals:
-            self._track_field_for_null_check(arg.field, state)
+            self._track_field_for_null_check(arg.field, state, arg)
         field = self.escape_and_quote_field(literals[0][0].field)
         if len(literals) == 1:
             return f"{field}{self.eq_token}{literals[0][1]}"
@@ -494,7 +543,7 @@ every {timespan} {{
 
         for arg in string_args:
             # Track field for null checks
-            self._track_field_for_null_check(arg.field, state)
+            self._track_field_for_null_check(arg.field, state, arg)
 
             if ".to_lower()" not in arg.field:
                 arg.field = f"{arg.field}.to_lower()"
@@ -512,23 +561,85 @@ every {timespan} {{
 
         ip = self._ip_literal(cond.value)
         if ip is not None:
-            self._track_field_for_null_check(original_field, state)
+            self._track_field_for_null_check(original_field, state, cond)
             return f"{self.escape_and_quote_field(cond.field)}{self.eq_token}{ip}"
 
         if ".to_lower()" not in cond.field:
             cond.field = f"{cond.field}.to_lower()"
         if isinstance(cond.value, SigmaString):
             self._lowercase_value(cond.value)
-        value = super().convert_condition_field_eq_val_str(cond, state)
-        if (
-            isinstance(value, str)
-            and self.wildcard_match_expression is not None
-            and self.wildcard_multi is not None
-            and "match_regex" in value
-        ):
-            value = value.replace(self.wildcard_multi, ".*")
-        self._track_field_for_null_check(original_field, state)
+        if self._needs_wildcard_regex(cond.value):
+            value: str | DeferredQueryExpression = self._convert_wildcard_regex(
+                cond, cast(str, self.wildcard_match_expression)
+            )
+        else:
+            value = super().convert_condition_field_eq_val_str(cond, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
+
+    def convert_condition_field_eq_val_str_case_sensitive(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """Conversion of case-sensitive field = string value expressions"""
+        if self._needs_wildcard_regex(cond.value):
+            return self._convert_wildcard_regex(cond, self.case_sensitive_wildcard_match_expression)
+        return super().convert_condition_field_eq_val_str_case_sensitive(cond, state)
+
+    @staticmethod
+    def _needs_wildcard_regex(value: Any) -> bool:
+        """
+        True if a string value contains wildcards that can't be expressed with the startswith,
+        endswith or contains expressions.
+        """
+        if not isinstance(value, SigmaString) or not value.contains_special():
+            return False
+        starts = value.startswith(SpecialChars.WILDCARD_MULTI)
+        ends = value.endswith(SpecialChars.WILDCARD_MULTI)
+        if ends and not value[:-1].contains_special():
+            return False  # startswith
+        if starts and not value[1:].contains_special():
+            return False  # endswith
+        if starts and ends and not value[1:-1].contains_special():
+            return False  # contains
+        return True
+
+    @staticmethod
+    def _tql_string_content(text: str) -> str:
+        """Escape a string for use inside a double-quoted TQL string literal."""
+        return text.replace("\\", "\\\\").replace('"', '\\"')
+
+    def _convert_wildcard_regex(
+        self, cond: ConditionFieldEqualsValueExpression, expression: str
+    ) -> str:
+        """Convert a string value with wildcards into a regular expression match."""
+        regex = []
+        for part in cast(SigmaString, cond.value).s:
+            if isinstance(part, str):
+                regex.append(re.escape(part))
+            elif part == SpecialChars.WILDCARD_MULTI:
+                regex.append(".*")
+            elif part == SpecialChars.WILDCARD_SINGLE:
+                regex.append(".")
+            else:  # pragma: no cover
+                raise SigmaValueError(f"Unsupported special character {part} in value")
+        return expression.format(
+            field=self.escape_and_quote_field(cond.field),
+            regex=self._tql_string_content("".join(regex)),
+        )
+
+    def convert_value_str(self, s: SigmaString, state: ConversionState) -> str:
+        """
+        Convert a string value without wildcards into a TQL string literal. Only backslashes and
+        double quotes are escaped, wildcard characters in the value are literal characters.
+        """
+        converted = s.convert(
+            escape_char=self.escape_char,
+            wildcard_multi=None,
+            wildcard_single=None,
+            add_escaped=self.str_quote + self.add_escaped,
+            filter_chars=self.filter_chars,
+        )
+        return self.quote_string(converted) if self.decide_string_quoting(s) else converted
 
     # TQL2 keywords and method names that must never receive optional-chaining '?'
     _TQLKW: ClassVar[frozenset] = frozenset(
@@ -734,7 +845,7 @@ every {timespan} {{
         """Conversion of field = number value expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_num(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_bool(
@@ -743,7 +854,7 @@ every {timespan} {{
         """Conversion of field = bool value expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_bool(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_re(
@@ -752,7 +863,7 @@ every {timespan} {{
         """Conversion of field matches regex expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_re(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_eq_val_cidr(
@@ -761,7 +872,7 @@ every {timespan} {{
         """Conversion of field CIDR match expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_eq_val_cidr(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def convert_condition_field_compare_op_val(
@@ -770,7 +881,7 @@ every {timespan} {{
         """Conversion of field compare operator expressions with field null check tracking"""
         original_field = cond.field
         value = super().convert_condition_field_compare_op_val(cond, state)
-        self._track_field_for_null_check(original_field, state)
+        self._track_field_for_null_check(original_field, state, cond)
         return value
 
     def finalize_output_default(self, queries: list[Any]) -> Any:

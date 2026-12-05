@@ -70,6 +70,14 @@ Strings that only look like addresses (e.g. the version `2.4.31.566`) stay strin
 If a field is stored as a string in Tenzir but the rule contains an IP address, normalize
 the field in a preceding pipeline, otherwise the comparison will not match.
 
+## Keywords
+
+Keyword (value-only) detections are searched case-insensitively in the JSON representation of the
+event (`"value" in this.print_json().to_lower()`), so they also match field names. Keywords with
+wildcards are not supported.
+
+Field names with whitespace are accessed with `this["field name"]`.
+
 ## Advanced Configuration
 
 ### Field Existence Checks

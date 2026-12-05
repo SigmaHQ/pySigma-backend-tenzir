@@ -2,6 +2,7 @@
 # Copyright (c) 2024-2026 DCSO GmbH
 
 import ipaddress
+import json
 import re
 from re import Pattern
 from typing import Any, ClassVar, cast
@@ -12,10 +13,12 @@ from sigma.conditions import (
     ConditionItem,
     ConditionNOT,
     ConditionOR,
+    ConditionValueExpression,
 )
 from sigma.conversion.base import TextQueryBackend
 from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.conversion.state import ConversionState
+from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
 from sigma.rule import SigmaRule
 from sigma.exceptions import SigmaValueError
 from sigma.types import (
@@ -194,12 +197,13 @@ class TenzirTQL2Backend(TextQueryBackend):
     )
     list_separator: ClassVar[str | None] = ", "  # List element separator
 
-    # Value not bound to a field
+    # Value not bound to a field (keywords): searched in the JSON representation of the event.
+    # {value} is the JSON-escaped value as content of a TQL string.
     unbound_value_str_expression: ClassVar[str | None] = (
-        '"{value}"'  # Expression for string value not bound to a field as format string with placeholder {value}
+        '"{value}" in this.print_json().to_lower()'  # Expression for string value not bound to a field as format string with placeholder {value}
     )
     unbound_value_num_expression: ClassVar[str | None] = (
-        "{value}"  # Expression for number value not bound to a field as format string with placeholder {value}
+        '"{value}" in this.print_json()'  # Expression for number value not bound to a field as format string with placeholder {value}
     )
     unbound_value_re_expression: ClassVar[str | None] = (
         "_=~{value}"  # Expression for regular expression not bound to a field as format string with placeholder {value} and {flag_x} as described for re_expression
@@ -426,12 +430,16 @@ every {timespan} {{
         # Track field for null checks
         self._track_field_for_null_check(field, state, cond)
 
+        # Fields that need quoting are accessed with this["..."]? and the result of to_lower()
+        # can't be optional-chained.
+        chaining = "." if self._needs_field_quoting(field.replace(".to_lower()", "")) else "?."
+
         # Apply to_lower to field if not already present
         if ".to_lower()" not in field:
             field = f"{field}.to_lower()"
 
         # Return match_regex expression
-        return f'{field}?.match_regex("(?i){pattern}")'
+        return f'{self.escape_and_quote_field(field)}{chaining}match_regex("(?i){pattern}")'
 
     def convert_condition_or(
         self, cond: ConditionOR, state: ConversionState
@@ -645,6 +653,7 @@ every {timespan} {{
     _TQLKW: ClassVar[frozenset] = frozenset(
         {
             "where",
+            "this",
             "and",
             "or",
             "not",
@@ -759,6 +768,8 @@ every {timespan} {{
             'process.file.path' → 'process?.file?.path?'
             'type_uid' → 'type_uid?'
         """
+        if cls._needs_field_quoting(field):
+            return cls._quoted_field(field)
         parts = field.split(".")
         if len(parts) == 1:
             return f"{parts[0]}?"
@@ -886,3 +897,65 @@ every {timespan} {{
 
     def finalize_output_default(self, queries: list[Any]) -> Any:
         return list(queries)
+
+    @staticmethod
+    def _tql_string(text: str) -> str:
+        """Return text as double-quoted TQL string literal."""
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    @staticmethod
+    def _needs_field_quoting(field: str) -> bool:
+        """Field names with whitespace can't be written as plain TQL field paths."""
+        return re.search(r"\s", field) is not None
+
+    @classmethod
+    def _quoted_field(cls, field: str) -> str:
+        """Field access by name for field names that can't be written as plain field paths."""
+        return f"this[{cls._tql_string(field)}]?"
+
+    def escape_and_quote_field(self, field_name: str) -> str:
+        """
+        Field names with whitespace are accessed with this["field name"]. The .to_lower() suffix
+        added during conversion is kept.
+        """
+        suffix = ".to_lower()" if field_name.endswith(".to_lower()") else ""
+        field = field_name[: len(field_name) - len(suffix)]
+        if self._needs_field_quoting(field):
+            return self._quoted_field(field) + suffix
+        return super().escape_and_quote_field(field_name)
+
+    def convert_condition_field_exists(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """this.has() takes the field name as string."""
+        return cast(str, self.field_exists_expression).format(
+            field=self._tql_string(cond.field)[1:-1]
+        )
+
+    def convert_condition_field_not_exists(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """this.has() takes the field name as string."""
+        return cast(str, self.field_not_exists_expression).format(
+            field=self._tql_string(cond.field)[1:-1]
+        )
+
+    def convert_condition_val_str(
+        self, cond: ConditionValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """
+        Keywords are searched case-insensitively in the JSON representation of the event. The
+        value is JSON-escaped like the values in the JSON representation.
+        """
+        value = cond.value
+        if not isinstance(value, SigmaString):  # pragma: no cover
+            raise TypeError(f"Expected SigmaString for cond.value, got {type(value)}")
+        if value.contains_special():
+            raise SigmaFeatureNotSupportedByBackendError(
+                "Keywords with wildcards are not supported by the backend.", source=cond.source
+            )
+        text = value.convert(escape_char=None, wildcard_multi=None, wildcard_single=None)
+        json_text = json.dumps(text.lower(), ensure_ascii=False)[1:-1]
+        return cast(str, self.unbound_value_str_expression).format(
+            value=self._tql_string(json_text)[1:-1]
+        )

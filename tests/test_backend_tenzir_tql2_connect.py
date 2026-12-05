@@ -4,6 +4,8 @@
 import pytest
 import re
 import ipaddress
+import os
+import shlex
 from pathlib import Path
 import subprocess
 import json
@@ -12,19 +14,36 @@ from sigma.collection import SigmaCollection
 from sigma.backends.tenzir import TenzirTQL2Backend
 
 TENZIR_EXECUTABLE = "/opt/tenzir/bin/tenzir"
+# Command used to run Tenzir, e.g. "docker exec tenzir tenzir" for a Tenzir container started with:
+#   docker run -d --name tenzir --entrypoint sleep tenzir/tenzir infinity
+# Defaults to a local installation in /opt/tenzir.
+TENZIR_COMMAND = shlex.split(os.environ.get("TENZIR_COMMAND") or TENZIR_EXECUTABLE)
+# If set (as in CI), the tests fail instead of being skipped when Tenzir is not available.
+TENZIR_REQUIRED = bool(os.environ.get("TENZIR_REQUIRED"))
 
 
 def tenzir_available_test():
-    my_file = Path(TENZIR_EXECUTABLE)
-    if my_file.is_file():
-        return True
-    else:
+    if not os.environ.get("TENZIR_COMMAND"):
+        return Path(TENZIR_EXECUTABLE).is_file()
+    try:
+        result = subprocess.run(
+            [*TENZIR_COMMAND, "version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired):
         return False
+    return result.returncode == 0
+
+
+TENZIR_AVAILABLE = tenzir_available_test()
 
 
 @pytest.fixture(scope="class", name="prepare_tenzir_data")
 def fixture_prepare_test_data():
-    if tenzir_available_test():
+    if TENZIR_AVAILABLE:
         test_data = [
             {"fieldA": "valueA", "fieldB": "valueB"},
             {"fieldA": "valueC*"},
@@ -109,6 +128,7 @@ def fixture_prepare_test_data():
             {"quotationMessage": "Failed to generate curve25519 keys"},
         ]
         return test_data
+    pytest.fail(f"Tenzir not available with command: {shlex.join(TENZIR_COMMAND)}")
 
 
 @pytest.fixture
@@ -116,7 +136,7 @@ def tenzir_backend():
     return TenzirTQL2Backend()
 
 
-@pytest.mark.skipif(tenzir_available_test() is False, reason="Tenzir not available")
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
 class TestTenzirTQL2Connect:
     """
     Test Class for Tenzir Backend
@@ -141,7 +161,7 @@ class TestTenzirTQL2Connect:
         formatted_data = self.format_data(data)
         result_cnt = subprocess.run(
             [
-                TENZIR_EXECUTABLE,
+                *TENZIR_COMMAND,
                 f"from {', '.join(formatted_data)}\n{query}\nsummarize count=count()\nwrite_json",
             ],
             stdout=subprocess.PIPE,
@@ -151,7 +171,7 @@ class TestTenzirTQL2Connect:
         # f"from {', '.join(json.dumps(item) for item in data)}\n{query}\nsummarize count=count()\nwrite_json",
         result = subprocess.run(
             [
-                TENZIR_EXECUTABLE,
+                *TENZIR_COMMAND,
                 f"from {', '.join(formatted_data)}\n{query}\nwrite_json",
             ],
             stdout=subprocess.PIPE,
@@ -586,3 +606,285 @@ class TestTenzirTQL2Connect:
         assert sorted(str(item.get(field)) for item in result) == sorted(
             str(value) for value in expected
         )
+
+
+MATCH_TEST_DATA = [
+    {
+        "id": 1,
+        "fieldA": "valueA",
+        "fieldB": "valueB",
+        "num": 10,
+        "text": "valueA",
+        "image": "C:\\Windows\\System32\\cmd.exe",
+        "commandline": "cmd.exe /c whoami && hostname",
+        "quote": "it's",
+        "dquote": 'say "hi"',
+        "field name": "spaced",
+    },
+    {
+        "id": 2,
+        "fieldA": "valueA",
+        "fieldB": "other",
+        "num": 3,
+        "text": "xx valueA yy",
+        "image": "C:\\Program Files\\App\\app.exe",
+        "commandline": "app.exe whoami",
+        "quote": "its",
+    },
+    {
+        "id": 3,
+        "fieldA": "valueC",
+        "fieldB": "valueB",
+        "text": "valuXYA",
+        "image": "C:\\Windows\\System32\\cmdXexe",
+        "casefield": "MixedCase",
+    },
+    {
+        "id": 4,
+        "fieldA": "valueA",
+        "text": "star*",
+    },
+]
+
+
+def tenzir_matching_ids(query: str) -> set:
+    """Run the query in Tenzir on MATCH_TEST_DATA and return the ids of the matched events."""
+    events = ", ".join(
+        "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in event.items()) + "}"
+        for event in MATCH_TEST_DATA
+    )
+    result = subprocess.run(
+        [*TENZIR_COMMAND, f"from {events}\n{query}\nselect id\nwrite_json"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode == 0, f"Tenzir failed for query:\n{query}\n{result.stderr.decode()}"
+    output = result.stdout.decode("utf-8").replace("}\n{", "},{").replace("\n", "")
+    return {event["id"] for event in json.loads("[" + output + "]")}
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+@pytest.mark.parametrize(
+    "detection,expected",
+    [
+        pytest.param(
+            """
+        sel:
+            fieldB: valueB
+        condition: not sel
+""",
+            {2, 4},
+            id="not-missing-field",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="The null check (field? != null) is also applied to negated conditions, so events without the field don't match",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldA: valueA
+        filter:
+            fieldB: valueB
+        condition: sel and not filter
+""",
+            {2, 4},
+            id="not-filter-missing-field",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="The null check (field? != null) is also applied to negated conditions, so events without the field don't match",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            text: 'val*A'
+        condition: sel
+""",
+            {1, 3},
+            id="wildcard-anchored",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Wildcard values are converted into unanchored regular expressions, so they also match substrings",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            text: 'valu?A'
+        condition: sel
+""",
+            {1},
+            id="wildcard-single-char",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="The single character wildcard ? is converted into .* and the regular expression is unanchored",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            image: 'c:\\windows\\\\*\\cmd.exe'
+        condition: sel
+""",
+            {1},
+            id="wildcard-with-backslash-and-dot",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Wildcard values are converted into regular expressions without escaping regex metacharacters",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            text: 'star\\*'
+        condition: sel
+""",
+            {4},
+            id="escaped-wildcard",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Escaped wildcards produce an invalid escape sequence in the TQL string",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB|re: '^VALUEB$'
+        condition: sel
+""",
+            set(),
+            id="regex-case-sensitive",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Regular expressions are always matched case-insensitively, Sigma regular expressions are case-sensitive",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB|re|i: '^VALUEB$'
+        condition: sel
+""",
+            {1, 3},
+            id="regex-case-insensitive",
+        ),
+        pytest.param(
+            """
+        sel:
+            image|re: '\\\\System\\d+\\\\cmd\\.exe$'
+        condition: sel
+""",
+            {1},
+            id="regex-with-backslash",
+        ),
+        pytest.param(
+            """
+        sel:
+            dquote|re: 'say "hi"'
+        condition: sel
+""",
+            {1},
+            id="regex-with-double-quote",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Double quotes in regular expressions are not escaped, which is a syntax error",
+            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            dquote: 'say "hi"'
+        condition: sel
+""",
+            {1},
+            id="double-quote-in-value",
+        ),
+        pytest.param(
+            """
+        sel:
+            quote: "it's"
+        condition: sel
+""",
+            {1},
+            id="single-quote-in-value",
+        ),
+        pytest.param(
+            """
+        sel:
+            image|endswith: '\\\\cmd.exe'
+        condition: sel
+""",
+            {1},
+            id="endswith-backslash",
+        ),
+        pytest.param(
+            """
+        sel:
+            casefield: mixedcase
+        condition: sel
+""",
+            {3},
+            id="case-insensitive-equals",
+        ),
+        pytest.param(
+            """
+        sel:
+            casefield|cased: mixedcase
+        condition: sel
+""",
+            set(),
+            id="cased-equals-no-match",
+        ),
+        pytest.param(
+            """
+        sel:
+            num|lte: 3
+        condition: sel
+""",
+            {2},
+            id="compare-lte",
+        ),
+        pytest.param(
+            """
+        sel:
+            field name: spaced
+        condition: sel
+""",
+            {1},
+            id="field-with-space",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Field names with spaces are not quoted, which is a syntax error",
+            ),
+        ),
+        pytest.param(
+            """
+        keywords:
+            - whoami
+        condition: keywords
+""",
+            {1, 2},
+            id="keywords",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="Keyword (value-only) detections produce invalid TQL",
+            ),
+        ),
+    ],
+)
+def test_tenzir_query_matches(tenzir_backend: TenzirTQL2Backend, detection: str, expected: set):
+    if not TENZIR_AVAILABLE:
+        pytest.fail(f"Tenzir not available with command: {shlex.join(TENZIR_COMMAND)}")
+    rule = SigmaCollection.from_yaml(f"""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+{detection}
+""")
+    query = tenzir_backend.convert(rule)[0]
+    assert tenzir_matching_ids(query) == expected

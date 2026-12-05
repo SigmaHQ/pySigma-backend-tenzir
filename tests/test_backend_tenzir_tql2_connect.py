@@ -704,10 +704,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1, 3},
             id="wildcard-anchored",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Wildcard values are converted into unanchored regular expressions, so they also match substrings",
-            ),
         ),
         pytest.param(
             """
@@ -717,10 +713,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="wildcard-single-char",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="The single character wildcard ? is converted into .* and the regular expression is unanchored",
-            ),
         ),
         pytest.param(
             """
@@ -730,10 +722,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="wildcard-with-backslash-and-dot",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Wildcard values are converted into regular expressions without escaping regex metacharacters",
-            ),
         ),
         pytest.param(
             """
@@ -743,10 +731,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {4},
             id="escaped-wildcard",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Escaped wildcards produce an invalid escape sequence in the TQL string",
-            ),
         ),
         pytest.param(
             """

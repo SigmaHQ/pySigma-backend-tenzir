@@ -756,10 +756,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             set(),
             id="regex-case-sensitive",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Regular expressions are always matched case-insensitively, Sigma regular expressions are case-sensitive",
-            ),
         ),
         pytest.param(
             """
@@ -787,10 +783,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="regex-with-double-quote",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Double quotes in regular expressions are not escaped, which is a syntax error",
-            ),
         ),
         pytest.param(
             """
@@ -800,6 +792,17 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="double-quote-in-value",
+        ),
+        pytest.param(
+            """
+        sel:
+            dquote|endswith:
+                - 'HI"'
+                - 'nomatch'
+        condition: sel
+""",
+            {1},
+            id="endswith-list-with-double-quote",
         ),
         pytest.param(
             """

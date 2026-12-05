@@ -104,9 +104,11 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
     # is one of the flags shortcuts supported by Sigma (currently i, m and s) and refers to the
     # token stored in the class variable re_flags.
-    re_expression: ClassVar[str | None] = '{field}.match_regex("(?i:{regex})")'
+    # Sigma regular expressions are case-sensitive unless the i flag is set (re_flag_prefix).
+    re_expression: ClassVar[str | None] = '{field}.match_regex("{regex}")'
     re_escape_char: ClassVar[str] = "\\"  # Character used for escaping in regular expressions
-    re_escape: ClassVar[list[str]] = []  # List of strings that are escaped
+    # Double quotes are escaped for the TQL string, the escape character itself is escaped below.
+    re_escape: ClassVar[list[str]] = ['"']  # noqa: RUF012
     re_escape_escape_char: bool = True  # If True, the escape character is also escaped
     re_flag_prefix: bool = (
         True  # If True, the flags are prepended as (?x) group at the beginning of the regular expression, e.g. (?i). If this is not supported by the target, it should be set to False.
@@ -353,6 +355,8 @@ every {timespan} {{
             for ch in s:
                 if ch == "\\":
                     result.append("\\\\\\\\")
+                elif ch == '"':
+                    result.append('\\"')
                 elif ch in r"^$*+?()[]{}|":
                     result.append("\\" + ch)
                 else:

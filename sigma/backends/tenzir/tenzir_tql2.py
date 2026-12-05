@@ -17,10 +17,12 @@ from sigma.conversion.base import TextQueryBackend
 from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.conversion.state import ConversionState
 from sigma.rule import SigmaRule
+from sigma.exceptions import SigmaValueError
 from sigma.types import (
     CompareOperators,
     SigmaRegularExpressionFlag,
     SigmaString,
+    SpecialChars,
 )
 
 
@@ -96,9 +98,9 @@ class TenzirTQL2Backend(TextQueryBackend):
     startswith_expression: ClassVar[str | None] = "{field}.starts_with({value}, ignore_case=true)"
     endswith_expression: ClassVar[str | None] = "{field}.ends_with({value}, ignore_case=true)"
     contains_expression: ClassVar[str | None] = "{value} in {field}"
-    wildcard_match_expression: ClassVar[str | None] = (
-        "{field}.match_regex({value})"  # Special expression if wildcards can't be matched with the eq_token operator
-    )
+    # Values with wildcards that can't be matched with the expressions above are converted into an
+    # anchored regular expression. {regex} is the regular expression as content of a TQL string.
+    wildcard_match_expression: ClassVar[str | None] = '{field}.match_regex("(?s)^{regex}$")'
 
     # Regular expressions
     # Regular expression query as format string with placeholders {field}, {regex}, {flag_x} where x
@@ -131,6 +133,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     case_sensitive_startswith_expression: ClassVar[str | None] = "{field}.starts_with({value})"
     case_sensitive_endswith_expression: ClassVar[str | None] = "{field}.ends_with({value})"
     case_sensitive_contains_expression: ClassVar[str | None] = "{field}.contains({value})"
+    case_sensitive_wildcard_match_expression: ClassVar[str] = '{field}.match_regex("(?s)^{regex}$")'
 
     # CIDR expressions: define CIDR matching if backend has native support. Else pySigma expands
     # CIDR values into string wildcard matches.
@@ -561,16 +564,78 @@ every {timespan} {{
             cond.field = f"{cond.field}.to_lower()"
         if isinstance(cond.value, SigmaString):
             self._lowercase_value(cond.value)
-        value = super().convert_condition_field_eq_val_str(cond, state)
-        if (
-            isinstance(value, str)
-            and self.wildcard_match_expression is not None
-            and self.wildcard_multi is not None
-            and "match_regex" in value
-        ):
-            value = value.replace(self.wildcard_multi, ".*")
+        if self._needs_wildcard_regex(cond.value):
+            value: str | DeferredQueryExpression = self._convert_wildcard_regex(
+                cond, cast(str, self.wildcard_match_expression)
+            )
+        else:
+            value = super().convert_condition_field_eq_val_str(cond, state)
         self._track_field_for_null_check(original_field, state, cond)
         return value
+
+    def convert_condition_field_eq_val_str_case_sensitive(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """Conversion of case-sensitive field = string value expressions"""
+        if self._needs_wildcard_regex(cond.value):
+            return self._convert_wildcard_regex(cond, self.case_sensitive_wildcard_match_expression)
+        return super().convert_condition_field_eq_val_str_case_sensitive(cond, state)
+
+    @staticmethod
+    def _needs_wildcard_regex(value: Any) -> bool:
+        """
+        True if a string value contains wildcards that can't be expressed with the startswith,
+        endswith or contains expressions.
+        """
+        if not isinstance(value, SigmaString) or not value.contains_special():
+            return False
+        starts = value.startswith(SpecialChars.WILDCARD_MULTI)
+        ends = value.endswith(SpecialChars.WILDCARD_MULTI)
+        if ends and not value[:-1].contains_special():
+            return False  # startswith
+        if starts and not value[1:].contains_special():
+            return False  # endswith
+        if starts and ends and not value[1:-1].contains_special():
+            return False  # contains
+        return True
+
+    @staticmethod
+    def _tql_string_content(text: str) -> str:
+        """Escape a string for use inside a double-quoted TQL string literal."""
+        return text.replace("\\", "\\\\").replace('"', '\\"')
+
+    def _convert_wildcard_regex(
+        self, cond: ConditionFieldEqualsValueExpression, expression: str
+    ) -> str:
+        """Convert a string value with wildcards into a regular expression match."""
+        regex = []
+        for part in cast(SigmaString, cond.value).s:
+            if isinstance(part, str):
+                regex.append(re.escape(part))
+            elif part == SpecialChars.WILDCARD_MULTI:
+                regex.append(".*")
+            elif part == SpecialChars.WILDCARD_SINGLE:
+                regex.append(".")
+            else:  # pragma: no cover
+                raise SigmaValueError(f"Unsupported special character {part} in value")
+        return expression.format(
+            field=self.escape_and_quote_field(cond.field),
+            regex=self._tql_string_content("".join(regex)),
+        )
+
+    def convert_value_str(self, s: SigmaString, state: ConversionState) -> str:
+        """
+        Convert a string value without wildcards into a TQL string literal. Only backslashes and
+        double quotes are escaped, wildcard characters in the value are literal characters.
+        """
+        converted = s.convert(
+            escape_char=self.escape_char,
+            wildcard_multi=None,
+            wildcard_single=None,
+            add_escaped=self.str_quote + self.add_escaped,
+            filter_chars=self.filter_chars,
+        )
+        return self.quote_string(converted) if self.decide_string_quoting(s) else converted
 
     # TQL2 keywords and method names that must never receive optional-chaining '?'
     _TQLKW: ClassVar[frozenset] = frozenset(

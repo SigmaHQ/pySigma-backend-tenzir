@@ -141,6 +141,19 @@ where EventID in [4624, 4625]
 
 Note: The null check for `EventID` appears only once, not twice, even though it's referenced twice in the rule.
 
+## Integration Tests
+
+`tests/test_backend_tenzir_tql2_connect.py` runs converted queries in Tenzir. By default it uses a local
+installation in `/opt/tenzir/bin/tenzir`. To use a Tenzir container instead, start one and set
+`TENZIR_COMMAND`:
+
+```bash
+docker run -d --name tenzir --entrypoint sleep tenzir/tenzir infinity
+TENZIR_COMMAND="docker exec tenzir tenzir" poetry run pytest
+```
+
+The tests are skipped if Tenzir is not available, unless `TENZIR_REQUIRED` is set, as in CI.
+
 # Maintainer
 
 This backend is currently maintained by:

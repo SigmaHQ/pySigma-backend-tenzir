@@ -202,7 +202,7 @@ def test_tenzir_regex_query(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA?.match_regex("(?i:foo.*bar)") and fieldB_lower == "foo"\ndrop fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA?.match_regex("foo.*bar") and fieldB_lower == "foo"\ndrop fieldB_lower'
         ]
     )
 
@@ -591,6 +591,77 @@ def test_tenzir_ip_literals(tenzir_backend: TenzirTQL2Backend, values: str, expe
             condition: sel
     """
     assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]
+
+
+@pytest.mark.parametrize(
+    "detection,expected",
+    [
+        ("fieldA|re: 'Foo.*'", 'where fieldA?.match_regex("Foo.*")'),
+        ("fieldA|re|i: 'Foo.*'", 'where fieldA?.match_regex("(?i)Foo.*")'),
+        ("fieldA|re|i|m|s: 'Foo.*'", 'where fieldA?.match_regex("(?ims)Foo.*")'),
+        ("fieldA|re: 'say \"hi\"'", 'where fieldA?.match_regex("say \\"hi\\"")'),
+        ("fieldA|re: '\\\\d+'", 'where fieldA?.match_regex("\\\\\\\\d+")'),
+    ],
+)
+def test_tenzir_regex_conversion(tenzir_backend: TenzirTQL2Backend, detection: str, expected: str):
+    query = tenzir_backend.convert(SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    {detection}
+                condition: sel
+        """))[0]
+    assert query.split("\n")[1] == expected
+
+
+def test_tenzir_endswith_list_with_double_quote(tenzir_backend: TenzirTQL2Backend):
+    query = tenzir_backend.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|endswith:
+                        - 'say "hi"'
+                        - 'other'
+                condition: sel
+        """))[0]
+    assert query.split("\n")[2] == 'where fieldA_lower?.match_regex("(?i)(say \\"hi\\"|other)$")'
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("'val*A'", 'fieldA_lower.match_regex("(?s)^val.*a$")'),
+        ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
+        (
+            "'c:\\\\windows\\\\*\\\\cmd.exe'",
+            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*' '\\\\\\\\cmd\\\\.exe$")',
+        ),
+        ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
+        ("'star\\*'", 'fieldA_lower == "star*"'),
+        ("'star\\*x*'", 'fieldA_lower.starts_with("star*x", ignore_case=true)'),
+    ],
+)
+def test_tenzir_wildcard_values(tenzir_backend: TenzirTQL2Backend, value: str, expected: str):
+    query = tenzir_backend.convert(SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: {value}
+                condition: sel
+        """))[0]
+    assert query.split("\n")[2] == f"where {expected}"
 
 
 def test_tenzir_null_check_not_applied_to_negated_and_or_fields(tenzir_backend: TenzirTQL2Backend):

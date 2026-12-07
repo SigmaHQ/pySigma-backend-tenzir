@@ -705,8 +705,7 @@ def test_tenzir_null_check_not_applied_to_negated_and_or_fields(tenzir_backend: 
         ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
         (
             "'c:\\\\windows\\\\*\\\\cmd.exe'",
-            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*'
-            '\\\\\\\\cmd\\\\.exe$")',
+            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*\\\\\\\\cmd\\\\.exe$")',
         ),
         ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
         ("'star\\*'", 'fieldA_lower == "star*"'),

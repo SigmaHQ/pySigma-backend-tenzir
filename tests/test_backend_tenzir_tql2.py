@@ -4,6 +4,7 @@
 import pytest
 from sigma.collection import SigmaCollection
 from sigma.backends.tenzir import TenzirTQL2Backend
+from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
 
 
 @pytest.fixture
@@ -725,3 +726,63 @@ def test_tenzir_wildcard_values(tenzir_backend: TenzirTQL2Backend, value: str, e
                 condition: sel
         """))[0]
     assert query.split("\n")[2] == f"where {expected}"
+
+
+def _convert_detection(backend: TenzirTQL2Backend, detection: str) -> str:
+    return backend.convert(SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+{detection}
+        """))[0]
+
+
+@pytest.mark.parametrize(
+    "detection,expected",
+    [
+        (
+            "field name: value",
+            'where this["field name"]? != null\n' 'where this["field name"]?.to_lower() == "value"',
+        ),
+        (
+            "field name|endswith: [a, b]",
+            'where this["field name"]? != null\n'
+            'where this["field name"]?.to_lower().match_regex("(?i)(a|b)$")',
+        ),
+        ("field name|exists: true", 'where this.has("field name")'),
+    ],
+)
+def test_tenzir_field_name_with_space(
+    tenzir_backend: TenzirTQL2Backend, detection: str, expected: str
+):
+    query = _convert_detection(
+        tenzir_backend,
+        f"                sel:\n                    {detection}\n" "                condition: sel",
+    )
+    assert query == expected
+
+
+def test_tenzir_keywords(tenzir_backend: TenzirTQL2Backend):
+    query = _convert_detection(
+        tenzir_backend,
+        "                keywords:\n"
+        "                    - 4624\n"
+        "                    - 'C:\\\\Win \"x\"'\n"
+        "                condition: keywords",
+    )
+    assert query == (
+        'where "4624" in this.print_json() or '
+        '"c:\\\\\\\\win \\\\\\"x\\\\\\"" in this.print_json().to_lower()'
+    )
+
+
+def test_tenzir_keywords_with_wildcard(tenzir_backend: TenzirTQL2Backend):
+    with pytest.raises(SigmaFeatureNotSupportedByBackendError, match="wildcards"):
+        _convert_detection(
+            tenzir_backend,
+            "                keywords:\n                    - 'foo*bar'\n"
+            "                condition: keywords",
+        )

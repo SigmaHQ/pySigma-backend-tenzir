@@ -844,10 +844,6 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="field-with-space",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Field names with spaces are not quoted, which is a syntax error",
-            ),
         ),
         pytest.param(
             """
@@ -857,10 +853,45 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1, 2},
             id="keywords",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="Keyword (value-only) detections produce invalid TQL",
-            ),
+        ),
+        pytest.param(
+            """
+        sel:
+            field name|endswith:
+                - ACED
+                - nomatch
+        condition: sel
+""",
+            {1},
+            id="field-with-space-endswith-list",
+        ),
+        pytest.param(
+            """
+        sel:
+            field name|exists: true
+        condition: sel
+""",
+            {1},
+            id="field-with-space-exists",
+        ),
+        pytest.param(
+            """
+        keywords:
+            - 'system32\\cmd.exe'
+            - 'SAY "HI"'
+        condition: keywords
+""",
+            {1},
+            id="keywords-with-backslash-and-quote",
+        ),
+        pytest.param(
+            """
+        keywords:
+            - 10
+        condition: keywords
+""",
+            {1},
+            id="keywords-number",
         ),
     ],
 )

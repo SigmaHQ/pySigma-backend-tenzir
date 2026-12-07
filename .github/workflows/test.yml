@@ -14,6 +14,9 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Start Tenzir
+        if: ${{ runner.os == 'Linux' }}
+        run: docker run -d --name tenzir --entrypoint sleep tenzir/tenzir:v6.23.4 infinity
       - uses: actions/checkout@v7
       - name: Install Poetry
         run: pipx install poetry
@@ -26,7 +29,14 @@ jobs:
         run: poetry install
       - name: Lint with black
         run: poetry run black --check .
+      - name: Check Tenzir
+        if: ${{ runner.os == 'Linux' }}
+        run: docker exec tenzir tenzir version
       - name: Run tests
+        env:
+          # Integration tests run Tenzir in the container and must not be skipped where it runs.
+          TENZIR_COMMAND: ${{ runner.os == 'Linux' && 'docker exec tenzir tenzir' || '' }}
+          TENZIR_REQUIRED: ${{ runner.os == 'Linux' && '1' || '' }}
         run: poetry run pytest --cov=sigma --cov-report term --cov-report xml:cov.xml -vv
       - name: Store coverage for badge
         if: ${{ runner.os == 'Linux' }}

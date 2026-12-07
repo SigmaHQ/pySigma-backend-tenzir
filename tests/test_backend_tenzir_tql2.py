@@ -349,7 +349,7 @@ def test_tenzir_wildcard_match_expression(tenzir_backend: TenzirTQL2Backend):
                     condition: sel
             """))
         == [
-            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower.match_regex(".*lorem.*dolor.*")\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower.match_regex("(?s)^.*lorem.*dolor.*$")\ndrop fieldA_lower'
         ]
     )
 
@@ -624,3 +624,33 @@ def test_tenzir_null_check_not_applied_to_negated_and_or_fields(tenzir_backend: 
             "drop fieldA_lower, fieldB_lower, fieldC_lower, fieldD_lower"
         ]
     )
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("'val*A'", 'fieldA_lower.match_regex("(?s)^val.*a$")'),
+        ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
+        (
+            "'c:\\\\windows\\\\*\\\\cmd.exe'",
+            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*'
+            '\\\\\\\\cmd\\\\.exe$")',
+        ),
+        ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
+        ("'star\\*'", 'fieldA_lower == "star*"'),
+        ("'star\\*x*'", 'fieldA_lower.starts_with("star*x", ignore_case=true)'),
+    ],
+)
+def test_tenzir_wildcard_values(tenzir_backend: TenzirTQL2Backend, value: str, expected: str):
+    query = tenzir_backend.convert(SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA: {value}
+                condition: sel
+        """))[0]
+    assert query.split("\n")[2] == f"where {expected}"

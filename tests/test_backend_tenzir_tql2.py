@@ -462,7 +462,7 @@ def test_tenzir_endswith_list_to_regex(tenzir_backend: TenzirTQL2Backend):
                 condition: sel
         """))
         == [
-            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith.ext|endswith\\\\\\\\foo)$")\ndrop fieldA_lower'
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower?.match_regex("(?i)(endswithA|endswithB|endswithC|endswith\\\\.ext|endswith\\\\\\\\foo)$")\ndrop fieldA_lower'
         ]
     )
 
@@ -634,7 +634,35 @@ def test_tenzir_endswith_list_with_double_quote(tenzir_backend: TenzirTQL2Backen
                         - 'other'
                 condition: sel
         """))[0]
-    assert query.split("\n")[2] == 'where fieldA_lower?.match_regex("(?i)(say \\"hi\\"|other)$")'
+    assert query.split("\n")[2] == 'where fieldA_lower?.match_regex("(?i)(say\\\\ \\"hi\\"|other)$")'
+
+
+@pytest.mark.parametrize(
+    "values,expected",
+    [
+        (["'.ps1'", "'.psm1'"], r'(\\.ps1|\\.psm1)$'),
+        (["'\\{AAAA}'", "'x'"], r'(\\\\\\{AAAA\\}|x)$'),
+    ],
+)
+def test_tenzir_endswith_list_regex_escaping(
+    tenzir_backend: TenzirTQL2Backend, values: list[str], expected: str
+):
+    items = "\n".join(f"                        - {v}" for v in values)
+    query = tenzir_backend.convert(
+        SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|endswith:
+{items}
+                condition: sel
+        """)
+    )[0]
+    assert query.split("\n")[2] == f'where fieldA_lower?.match_regex("(?i){expected}")'
 
 
 @pytest.mark.parametrize(

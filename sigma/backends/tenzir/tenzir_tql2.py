@@ -402,26 +402,14 @@ every {timespan} {{
 
         # All checks passed - we can optimize into a regex
         # Extract suffixes (removing leading wildcard)
-        def re2_escape(s: str) -> str:
-            result = []
-            for ch in s:
-                if ch == "\\":
-                    result.append("\\\\\\\\")
-                elif ch == '"':
-                    result.append('\\"')
-                elif ch in r"^$*+?()[]{}|":
-                    result.append("\\" + ch)
-                else:
-                    result.append(ch)
-            return "".join(result)
-
         suffixes = []
         for arg in args:
-            # _is_endswith_expression guarantees a SigmaString value
+            # _is_endswith_expression guarantees a SigmaString value without further wildcards
             suffix = cast(SigmaString, arg.value)[1:]
-            suffix_str = str(suffix)
-            escaped = re2_escape(suffix_str)
-            suffixes.append(escaped)
+            # Escape as regular expression first, then as content of a TQL string literal.
+            suffixes.append(
+                self._tql_string_content("".join(re.escape(str(part)) for part in suffix.s))
+            )
 
         # Build regex pattern: matches any of the suffixes at end
         pattern = f"({'|'.join(suffixes)})$"

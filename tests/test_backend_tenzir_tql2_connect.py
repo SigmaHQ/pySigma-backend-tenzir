@@ -643,6 +643,9 @@ MATCH_TEST_DATA = [
         "fieldA": "valueA",
         "text": "star*",
     },
+    {"id": 5, "fieldB": "neutral", "script": "run.ps1", "regkey": "HKLM\\Amsi\\{AAAA}"},
+    {"id": 6, "fieldB": "neutral", "script": "runaxps1", "regkey": "HKLM\\Amsi\\AAAA"},
+    {"id": 7, "fieldB": "neutral", "script": "mod.psm1", "regkey": "HKLM\\Amsi\\x{AAAA}y"},
 ]
 
 
@@ -672,7 +675,7 @@ def tenzir_matching_ids(query: str) -> set:
             fieldB: valueB
         condition: not sel
 """,
-            {2, 4},
+            {2, 4, 5, 6, 7},
             id="not-missing-field",
         ),
         pytest.param(
@@ -788,6 +791,28 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {1},
             id="endswith-list-with-double-quote",
+        ),
+        pytest.param(
+            """
+        sel:
+            script|endswith:
+                - '.ps1'
+                - '.psm1'
+        condition: sel
+""",
+            {5, 7},
+            id="endswith-list-escapes-dot",
+        ),
+        pytest.param(
+            """
+        sel:
+            regkey|endswith:
+                - '\\{AAAA}'
+                - 'nomatch'
+        condition: sel
+""",
+            {5},
+            id="endswith-list-with-braces",
         ),
         pytest.param(
             """

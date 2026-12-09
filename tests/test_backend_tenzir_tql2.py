@@ -3,8 +3,9 @@
 
 import pytest
 from sigma.collection import SigmaCollection
-from sigma.backends.tenzir import TenzirTQL2Backend
 from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
+
+from sigma.backends.tenzir import TenzirTQL2Backend
 
 
 @pytest.fixture
@@ -643,68 +644,6 @@ def test_tenzir_endswith_list_with_double_quote(tenzir_backend: TenzirTQL2Backen
         ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
         (
             "'c:\\\\windows\\\\*\\\\cmd.exe'",
-            'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*' '\\\\\\\\cmd\\\\.exe$")',
-        ),
-        ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
-        ("'star\\*'", 'fieldA_lower == "star*"'),
-        ("'star\\*x*'", 'fieldA_lower.starts_with("star*x", ignore_case=true)'),
-    ],
-)
-def test_tenzir_wildcard_values(tenzir_backend: TenzirTQL2Backend, value: str, expected: str):
-    query = tenzir_backend.convert(SigmaCollection.from_yaml(f"""
-            title: Test
-            status: test
-            logsource:
-                category: test_category
-                product: test_product
-            detection:
-                sel:
-                    fieldA: {value}
-                condition: sel
-        """))[0]
-    assert query.split("\n")[2] == f"where {expected}"
-
-
-def test_tenzir_null_check_not_applied_to_negated_and_or_fields(tenzir_backend: TenzirTQL2Backend):
-    assert (
-        tenzir_backend.convert(SigmaCollection.from_yaml("""
-            title: Test
-            status: test
-            logsource:
-                category: test_category
-                product: test_product
-            detection:
-                sel:
-                    fieldA: valueA
-                    fieldB:
-                        - valueB1
-                        - valueB2
-                filter1:
-                    fieldC: valueC
-                filter2:
-                    fieldD: valueD
-                condition: sel and not (filter1 or filter2)
-        """))
-        == [
-            "where fieldA? != null and fieldB? != null\n"
-            "fieldA_lower = fieldA?.to_lower()\n"
-            "fieldB_lower = fieldB?.to_lower()\n"
-            "fieldC_lower = fieldC?.to_lower()\n"
-            "fieldD_lower = fieldD?.to_lower()\n"
-            'where fieldA_lower == "valuea" and (fieldB_lower in ["valueb1", "valueb2"]) and '
-            'not (fieldC_lower == "valuec" or fieldD_lower == "valued")\n'
-            "drop fieldA_lower, fieldB_lower, fieldC_lower, fieldD_lower"
-        ]
-    )
-
-
-@pytest.mark.parametrize(
-    "value,expected",
-    [
-        ("'val*A'", 'fieldA_lower.match_regex("(?s)^val.*a$")'),
-        ("'valu?A'", 'fieldA_lower.match_regex("(?s)^valu.a$")'),
-        (
-            "'c:\\\\windows\\\\*\\\\cmd.exe'",
             'fieldA_lower.match_regex("(?s)^c:\\\\\\\\windows\\\\\\\\.*\\\\\\\\cmd\\\\.exe$")',
         ),
         ("'say \"*\"'", 'fieldA_lower.match_regex("(?s)^say\\\\ \\".*\\"$")'),
@@ -744,12 +683,14 @@ def _convert_detection(backend: TenzirTQL2Backend, detection: str) -> str:
     [
         (
             "field name: value",
-            'where this["field name"]? != null\n' 'where this["field name"]?.to_lower() == "value"',
+            'where this["field name"]? != null\nwhere this["field name"]?.to_lower() == "value"',
         ),
         (
             "field name|endswith: [a, b]",
-            'where this["field name"]? != null\n'
-            'where this["field name"]?.to_lower().match_regex("(?i)(a|b)$")',
+            (
+                'where this["field name"]? != null\n'
+                'where this["field name"]?.to_lower().match_regex("(?i)(a|b)$")'
+            ),
         ),
         ("field name|exists: true", 'where this.has("field name")'),
     ],
@@ -759,7 +700,7 @@ def test_tenzir_field_name_with_space(
 ):
     query = _convert_detection(
         tenzir_backend,
-        f"                sel:\n                    {detection}\n" "                condition: sel",
+        f"                sel:\n                    {detection}\n                condition: sel",
     )
     assert query == expected
 

@@ -18,9 +18,8 @@ from sigma.conditions import (
 from sigma.conversion.base import TextQueryBackend
 from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.conversion.state import ConversionState
-from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
+from sigma.exceptions import SigmaFeatureNotSupportedByBackendError, SigmaValueError
 from sigma.rule import SigmaRule
-from sigma.exceptions import SigmaValueError
 from sigma.types import (
     CompareOperators,
     SigmaRegularExpressionFlag,
@@ -113,7 +112,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     re_expression: ClassVar[str | None] = '{field}.match_regex("{regex}")'
     re_escape_char: ClassVar[str] = "\\"  # Character used for escaping in regular expressions
     # Double quotes are escaped for the TQL string, the escape character itself is escaped below.
-    re_escape: ClassVar[list[str]] = ['"']  # noqa: RUF012
+    re_escape: ClassVar[list[str]] = ['"']
     re_escape_escape_char: bool = True  # If True, the escape character is also escaped
     re_flag_prefix: bool = (
         True  # If True, the flags are prepended as (?x) group at the beginning of the regular expression, e.g. (?i). If this is not supported by the target, it should be set to False.
@@ -607,9 +606,7 @@ every {timespan} {{
             return False  # startswith
         if starts and not value[1:].contains_special():
             return False  # endswith
-        if starts and ends and not value[1:-1].contains_special():
-            return False  # contains
-        return True
+        return not (starts and ends and not value[1:-1].contains_special())
 
     @staticmethod
     def _tql_string_content(text: str) -> str:

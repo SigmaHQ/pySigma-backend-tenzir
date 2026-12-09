@@ -3,12 +3,7 @@
 
 from sigma.pipelines.base import Pipeline
 from sigma.pipelines.common import logsource_windows, windows_logsource_mapping
-from sigma.processing.conditions import (
-    ExcludeFieldCondition,
-    IncludeFieldCondition,
-    LogsourceCondition,
-    RuleProcessingItemAppliedCondition,
-)
+from sigma.processing.finalization import ConcatenateQueriesFinalizer
 from sigma.processing.pipeline import (
     ProcessingItem,
     ProcessingPipeline,
@@ -17,13 +12,9 @@ from sigma.processing.pipeline import (
 from sigma.processing.postprocessing import (
     EmbedQueryTransformation,
 )
-from sigma.processing.finalization import ConcatenateQueriesFinalizer
 from sigma.processing.transformations import (
     AddConditionTransformation,
-    DetectionItemFailureTransformation,
     FieldMappingTransformation,
-    RuleFailureTransformation,
-    SetStateTransformation,
 )
 
 # TODO: the following code is just an example extend/adapt as required.

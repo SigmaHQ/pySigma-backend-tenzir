@@ -1,16 +1,17 @@
 # DCSO - pySigma-backend-tenzir
 # Copyright (c) 2024-2026 DCSO GmbH
 
-import pytest
-import re
 import ipaddress
-import os
-import shlex
-from pathlib import Path
-import subprocess
 import json
+import os
+import re
+import shlex
+import subprocess
+from pathlib import Path
 
+import pytest
 from sigma.collection import SigmaCollection
+
 from sigma.backends.tenzir import TenzirTQL2Backend
 
 TENZIR_EXECUTABLE = "/opt/tenzir/bin/tenzir"
@@ -28,8 +29,7 @@ def tenzir_available_test():
     try:
         result = subprocess.run(
             [*TENZIR_COMMAND, "version"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
             timeout=120,
         )
@@ -164,8 +164,7 @@ class TestTenzirTQL2Connect:
                 *TENZIR_COMMAND,
                 f"from {', '.join(formatted_data)}\n{query}\nsummarize count=count()\nwrite_json",
             ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
         )
         # f"from {', '.join(json.dumps(item) for item in data)}\n{query}\nsummarize count=count()\nwrite_json",
@@ -655,8 +654,7 @@ def tenzir_matching_ids(query: str) -> set:
     )
     result = subprocess.run(
         [*TENZIR_COMMAND, f"from {events}\n{query}\nselect id\nwrite_json"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=False,
     )
     assert result.returncode == 0, f"Tenzir failed for query:\n{query}\n{result.stderr.decode()}"

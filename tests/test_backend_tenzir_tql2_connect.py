@@ -643,9 +643,27 @@ MATCH_TEST_DATA = [
         "fieldA": "valueA",
         "text": "star*",
     },
-    {"id": 5, "fieldB": "neutral", "script": "run.ps1", "regkey": "HKLM\\Amsi\\{AAAA}"},
-    {"id": 6, "fieldB": "neutral", "script": "runaxps1", "regkey": "HKLM\\Amsi\\AAAA"},
-    {"id": 7, "fieldB": "neutral", "script": "mod.psm1", "regkey": "HKLM\\Amsi\\x{AAAA}y"},
+    {
+        "id": 5,
+        "fieldB": "neutral",
+        "dl": 'a.hta"',
+        "script": "run.ps1",
+        "regkey": "HKLM\\Amsi\\{AAAA}",
+    },
+    {
+        "id": 6,
+        "fieldB": "neutral",
+        "dl": 'a.dat"',
+        "script": "runaxps1",
+        "regkey": "HKLM\\Amsi\\AAAA",
+    },
+    {
+        "id": 7,
+        "fieldB": "neutral",
+        "dl": "a.hta",
+        "script": "mod.psm1",
+        "regkey": "HKLM\\Amsi\\x{AAAA}y",
+    },
 ]
 
 
@@ -813,6 +831,28 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {5},
             id="endswith-list-with-braces",
+        ),
+        pytest.param(
+            """
+        sel:
+            dl|contains:
+                - '.dat"'
+                - '.hta"'
+        condition: sel
+""",
+            {5, 6},
+            id="contains-list-with-double-quote",
+        ),
+        pytest.param(
+            """
+        sel:
+            dl|endswith:
+                - '.hta"'
+                - 'nomatch'
+        condition: sel
+""",
+            {5},
+            id="endswith-list-with-double-quote-and-dot",
         ),
         pytest.param(
             """

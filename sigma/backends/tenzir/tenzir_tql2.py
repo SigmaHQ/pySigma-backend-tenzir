@@ -730,9 +730,9 @@ every {timespan} {{
             )
             return result
 
-        # Split the query on double-quoted string literals, transform only the
-        # non-quoted parts, then reassemble.
-        parts = re.split(r'("[^"]*")', query)
+        # Split the query on double-quoted string literals (which may contain escaped
+        # characters such as \" or \\), transform only the non-quoted parts, then reassemble.
+        parts = re.split(r'("(?:[^"\\]|\\.)*")', query)
         transformed = []
         for i, part in enumerate(parts):
             if i % 2 == 1:

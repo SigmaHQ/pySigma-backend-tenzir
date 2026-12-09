@@ -639,6 +639,28 @@ def test_tenzir_endswith_list_with_double_quote(tenzir_backend: TenzirTQL2Backen
     )
 
 
+def test_tenzir_contains_list_with_double_quote(tenzir_backend: TenzirTQL2Backend):
+    query = tenzir_backend.convert(SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|contains:
+                        - '.dat"'
+                        - '.hta"'
+                condition: sel
+        """))[0]
+    assert query == (
+        "where fieldA? != null\n"
+        "fieldA_lower = fieldA?.to_lower()\n"
+        'where ".dat\\"" in fieldA_lower or ".hta\\"" in fieldA_lower\n'
+        "drop fieldA_lower"
+    )
+
+
 @pytest.mark.parametrize(
     "values,expected",
     [

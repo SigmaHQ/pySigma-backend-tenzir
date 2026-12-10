@@ -1,6 +1,8 @@
 # DCSO - pySigma-backend-tenzir
 # Copyright (c) 2024-2026 DCSO GmbH
 
+import textwrap
+
 import pytest
 from sigma.collection import SigmaCollection
 from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
@@ -120,7 +122,7 @@ def test_tenzir_or_and_not_expression(tenzir_backend: TenzirTQL2Backend):
                 condition: sel1 and not sel2
         """))
         == [
-            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" and not (fieldA_lower == "valuea2" and fieldB_lower == "valueb2")\ndrop fieldA_lower, fieldB_lower'
+            'where fieldA? != null and fieldB? != null\nfieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\nwhere fieldA_lower == "valuea1" and fieldB_lower == "valueb1" and not ((fieldA_lower == "valuea2" and fieldB_lower == "valueb2") else false)\ndrop fieldA_lower, fieldB_lower'
         ]
     )
 
@@ -776,3 +778,87 @@ def test_tenzir_keywords_with_wildcard(tenzir_backend: TenzirTQL2Backend):
             "                keywords:\n                    - 'foo*bar'\n"
             "                condition: keywords",
         )
+
+
+def _convert_condition(backend: TenzirTQL2Backend, detection: str) -> str:
+    """Convert a detection given as unindented YAML."""
+    return _convert_detection(backend, textwrap.indent(detection, " " * 16))
+
+
+@pytest.mark.parametrize(
+    "detection,expected",
+    [
+        (
+            "sel:\n    fieldA|endswith: x\ncondition: not sel",
+            (
+                "fieldA_lower = fieldA?.to_lower()\n"
+                'where not ((fieldA_lower.ends_with("x", ignore_case=true)) else false)\n'
+                "drop fieldA_lower"
+            ),
+        ),
+        (
+            "sel:\n    fieldA|gt: 5\ncondition: not sel",
+            "where not ((fieldA?>5) else false)",
+        ),
+        (
+            "sel:\n    fieldA: x\n    fieldB: y\ncondition: not sel",
+            (
+                "fieldA_lower = fieldA?.to_lower()\nfieldB_lower = fieldB?.to_lower()\n"
+                'where not ((fieldA_lower == "x" and fieldB_lower == "y") else false)\n'
+                "drop fieldA_lower, fieldB_lower"
+            ),
+        ),
+    ],
+)
+def test_tenzir_not_defaults_to_false(
+    tenzir_backend: TenzirTQL2Backend, detection: str, expected: str
+):
+    """Negated expressions yielding null for missing fields fall back to false."""
+    assert _convert_condition(tenzir_backend, detection) == expected
+
+
+@pytest.mark.parametrize(
+    "detection,expected_null_check",
+    [
+        # OR over the same field with a branch that matches missing fields: no null check
+        ("sel:\n    fieldA:\n        - x\n        - null\ncondition: sel", None),
+        ("sel1:\n    fieldA: x\nsel2:\n    fieldA|exists: false\ncondition: 1 of sel*", None),
+        ("sel1:\n    fieldA: x\nsel2:\n    fieldA: y\ncondition: sel1 or not sel2", None),
+        # OR over the same field whose branches all require the field: null check
+        ("sel:\n    fieldA:\n        - x\n        - y\ncondition: sel", "where fieldA? != null"),
+    ],
+)
+def test_tenzir_null_check_or_matching_missing_field(
+    tenzir_backend: TenzirTQL2Backend, detection: str, expected_null_check: str | None
+):
+    first_line = _convert_condition(tenzir_backend, detection).split("\n")[0]
+    if expected_null_check is None:
+        assert "!= null" not in first_line
+    else:
+        assert first_line == expected_null_check
+
+
+@pytest.mark.parametrize(
+    "field,expected",
+    [
+        ("Image-Name", 'this["Image-Name"]?'),
+        ("@timestamp", 'this["@timestamp"]?'),
+        ("1field", 'this["1field"]?'),
+        ("if", 'this["if"]?'),
+        ("this", 'this["this"]?'),
+        ("a.b-c", 'this["a"]?["b-c"]?'),
+        ("a.in.c", 'this["a"]?["in"]?["c"]?'),
+        ("_x.b1", "_x?.b1?"),
+    ],
+)
+def test_tenzir_field_name_quoting(tenzir_backend: TenzirTQL2Backend, field: str, expected: str):
+    query = _convert_condition(tenzir_backend, f"sel:\n    '{field}': 5\ncondition: sel")
+    assert query == f"where {expected} != null\nwhere {expected} == 5"
+
+
+def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQL2Backend):
+    """Quoted field names are not split up by the to_lower() hoisting."""
+    query = _convert_condition(tenzir_backend, "sel:\n    Image-Name: x\ncondition: sel")
+    assert query == (
+        'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
+    )

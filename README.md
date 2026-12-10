@@ -76,7 +76,18 @@ Keyword (value-only) detections are searched case-insensitively in the JSON repr
 event (`"value" in this.print_json().to_lower()`), so they also match field names. Keywords with
 wildcards are not supported.
 
-Field names with whitespace are accessed with `this["field name"]`.
+## Field Names
+
+Field names whose dot-separated segments are not plain TQL identifiers (whitespace, `-`, leading `@` or
+digits) or are reserved TQL keywords (e.g. `if`, `in`, `this`) are accessed by name, segment by segment:
+`Image-Name` becomes `this["Image-Name"]?`, `a.b-c` becomes `this["a"]?["b-c"]?`.
+
+## Negations
+
+Most TQL functions and operators yield `null` instead of `false` for missing fields (e.g.
+`f.ends_with("x")`, `"x" in f`, `f > 5`), and `where` drops events for which the condition is `null`.
+Negated expressions therefore fall back to `false`, so events without the field match the negation like
+in Sigma: `not ((f.ends_with("x")) else false)`.
 
 ## Advanced Configuration
 
@@ -84,17 +95,15 @@ Field names with whitespace are accessed with `this["field name"]`.
 
 The backend supports automatic field existence checks to ensure that fields exist (are not null) before checking their values. This is useful to avoid matching on undefined fields.
 
-#### Enable Field Null Checks
+#### Disable Field Null Checks
 
-By default, field null checks are disabled for backward compatibility. To enable them:
+Field null checks are enabled by default. To disable them:
 
 ```python
 from sigma.backends.tenzir.tenzir_tql2 import TenzirTQL2Backend
 
 backend = TenzirTQL2Backend()
-backend.add_field_null_check = True
-
-# Now all field-to-value conversions will include NOT NULL checks
+backend.add_field_null_check = False
 ```
 
 #### Behavior
@@ -105,8 +114,9 @@ When enabled, the backend automatically generates null existence checks for all 
 2. **Separated**: Null checks are output as separate `where` line before the main query
 3. **Sorted**: Fields are sorted alphabetically for consistent output
 4. **Semantics-preserving**: Only fields required by the whole condition are checked. Fields that only appear
-   in a negated condition (e.g. `selection and not filter`) or in an `or` over different fields can be missing
-   in matching events and are therefore not checked.
+   in a negated condition (e.g. `selection and not filter`), in an `or` over different fields or in an `or`
+   with a branch that matches missing fields (`null` value, `|exists: false`, negation) can be missing in
+   matching events and are therefore not checked.
 
 **Example:**
 

@@ -637,6 +637,10 @@ MATCH_TEST_DATA = [
         "text": "valuXYA",
         "image": "C:\\Windows\\System32\\cmdXexe",
         "casefield": "MixedCase",
+        "Image-Name": "C:\\Temp\\Evil.exe",
+        "@ts": "t1",
+        "if": "kw",
+        "nested": {"b-c": "deep"},
     },
     {
         "id": 4,
@@ -706,6 +710,113 @@ def tenzir_matching_ids(query: str) -> set:
 """,
             {2, 4},
             id="not-filter-missing-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB|endswith: b
+        condition: not sel
+""",
+            {2, 4, 5, 6, 7},
+            id="not-endswith-missing-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB|contains:
+                - alu
+                - xyz
+        condition: not sel
+""",
+            {2, 4, 5, 6, 7},
+            id="not-contains-list-missing-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            num|gt: 5
+        condition: not sel
+""",
+            {2, 3, 4, 5, 6, 7},
+            id="not-compare-missing-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB|cidr: 10.0.0.0/8
+        condition: not sel
+""",
+            {1, 2, 3, 4, 5, 6, 7},
+            id="not-cidr-missing-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            fieldB:
+                - other
+                - null
+        condition: sel
+""",
+            {2, 4},
+            id="or-value-or-null",
+        ),
+        pytest.param(
+            """
+        sel1:
+            fieldB: other
+        sel2:
+            fieldB|exists: false
+        condition: 1 of sel*
+""",
+            {2, 4},
+            id="or-value-or-not-exists",
+        ),
+        pytest.param(
+            """
+        sel1:
+            fieldB: other
+        sel2:
+            fieldB: valueB
+        condition: sel1 or not sel2
+""",
+            {2, 4, 5, 6, 7},
+            id="or-value-or-not-same-field",
+        ),
+        pytest.param(
+            """
+        sel:
+            Image-Name|endswith: '\\evil.exe'
+        condition: sel
+""",
+            {3},
+            id="field-name-with-dash",
+        ),
+        pytest.param(
+            """
+        sel:
+            '@ts': t1
+        condition: sel
+""",
+            {3},
+            id="field-name-with-at",
+        ),
+        pytest.param(
+            """
+        sel:
+            if: kw
+        condition: sel
+""",
+            {3},
+            id="field-name-keyword",
+        ),
+        pytest.param(
+            """
+        sel:
+            nested.b-c: deep
+        condition: sel
+""",
+            {3},
+            id="nested-field-name-with-dash",
         ),
         pytest.param(
             """

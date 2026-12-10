@@ -22,6 +22,8 @@ from sigma.exceptions import SigmaFeatureNotSupportedByBackendError, SigmaValueE
 from sigma.rule import SigmaRule
 from sigma.types import (
     CompareOperators,
+    SigmaExists,
+    SigmaNull,
     SigmaRegularExpressionFlag,
     SigmaString,
     SpecialChars,
@@ -324,19 +326,35 @@ every {timespan} {{
         return fields
 
     @classmethod
+    def _may_match_missing_field(cls, item: Any) -> bool:
+        """
+        True if a condition (sub)tree can match events in which its fields are missing: it
+        contains a negation, a null value or a field existence check.
+        """
+        if isinstance(item, ConditionNOT):
+            return True
+        if isinstance(item, ConditionFieldEqualsValueExpression):
+            return isinstance(item.value, (SigmaNull, SigmaExists))
+        return any(cls._may_match_missing_field(arg) for arg in getattr(item, "args", None) or [])
+
+    @classmethod
     def _null_check_keeps_semantics(cls, field: str, cond: Any) -> bool:
         """
         A null check for a field in front of the query must not change which events match.
         This is only the case if the field is required by the whole condition: all enclosing
         conditions are AND conditions or OR conditions that only refer to the same field (value
-        lists). Below a NOT or an OR over different fields, events without the field can match.
+        lists) and whose branches all require the field. Below a NOT, an OR over different fields
+        or an OR with a branch that matches missing fields (negation, null value, `exists: false`),
+        events without the field can match.
         """
         field = cls._base_field(field)
         node = getattr(cond, "parent", None)
         while node is not None:  # parents also include detection items and identifiers
             if isinstance(node, ConditionNOT):
                 return False
-            if isinstance(node, ConditionOR) and cls._condition_fields(node) != {field}:
+            if isinstance(node, ConditionOR) and (
+                cls._condition_fields(node) != {field} or cls._may_match_missing_field(node)
+            ):
                 return False
             node = getattr(node, "parent", None)
         return True
@@ -427,6 +445,26 @@ every {timespan} {{
 
         # Return match_regex expression
         return f'{self.escape_and_quote_field(field)}{chaining}match_regex("(?i){pattern}")'
+
+    def convert_condition_not(
+        self, cond: ConditionNOT, state: ConversionState
+    ) -> str | DeferredQueryExpression | None:
+        """
+        Most TQL functions and operators yield null instead of false for missing fields or values
+        of another type, e.g. f.ends_with(…), "x" in f or f > 5. not null is null and where drops
+        events with null, so the negated expression falls back to false with else: events without
+        the field match the negation like in Sigma.
+        """
+        converted = super().convert_condition_not(cond, state)
+        if not isinstance(converted, str):
+            return converted
+        prefix = self.not_token + self.token_separator
+        if not converted.startswith(prefix):  # pragma: no cover
+            return converted
+        expr = converted[len(prefix) :]
+        if cond.args[0].__class__ not in self.precedence:  # not already grouped
+            expr = (self.group_expression or "({expr})").format(expr=expr)
+        return f"{prefix}({expr} else false)"
 
     def convert_condition_or(
         self, cond: ConditionOR, state: ConversionState
@@ -642,6 +680,7 @@ every {timespan} {{
             "and",
             "or",
             "not",
+            "else",
             "null",
             "true",
             "false",
@@ -888,15 +927,60 @@ every {timespan} {{
         """Return text as double-quoted TQL string literal."""
         return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-    @staticmethod
-    def _needs_field_quoting(field: str) -> bool:
-        """Field names with whitespace can't be written as plain TQL field paths."""
-        return re.search(r"\s", field) is not None
+    # Identifiers that can be written as plain TQL field path segments.
+    _FIELD_SEGMENT_PATTERN: ClassVar[Pattern] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    # Reserved TQL keywords that can't be used as plain field path segments.
+    _RESERVED_FIELD_SEGMENTS: ClassVar[frozenset] = frozenset(
+        {
+            "_",
+            "and",
+            "as",
+            "def",
+            "else",
+            "false",
+            "fn",
+            "for",
+            "function",
+            "if",
+            "in",
+            "is",
+            "let",
+            "match",
+            "mod",
+            "move",
+            "not",
+            "null",
+            "or",
+            "return",
+            "self",
+            "super",
+            "this",
+            "true",
+            "use",
+            "while",
+        }
+    )
+
+    @classmethod
+    def _needs_field_quoting(cls, field: str) -> bool:
+        """
+        A field path can only be written as plain TQL field path if each dot-separated segment
+        is an identifier and not a reserved keyword. Other names (whitespace, '-', '@timestamp',
+        leading digits, keywords like 'if') are accessed with this["…"].
+        """
+        return any(
+            cls._FIELD_SEGMENT_PATTERN.fullmatch(segment) is None
+            or segment in cls._RESERVED_FIELD_SEGMENTS
+            for segment in field.split(".")
+        )
 
     @classmethod
     def _quoted_field(cls, field: str) -> str:
-        """Field access by name for field names that can't be written as plain field paths."""
-        return f"this[{cls._tql_string(field)}]?"
+        """
+        Field access by name for field names that can't be written as plain field paths. Dots
+        separate nested fields like in plain field paths: a.b-c → this["a"]?["b-c"]?
+        """
+        return "this" + "".join(f"[{cls._tql_string(segment)}]?" for segment in field.split("."))
 
     def escape_and_quote_field(self, field_name: str) -> str:
         """

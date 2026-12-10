@@ -1083,3 +1083,31 @@ detection:
 """)
     query = tenzir_backend.convert(rule)[0]
     assert tenzir_matching_ids(query) == expected
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+def test_tenzir_to_lower_hoisting_keeps_event_fields(tenzir_backend: TenzirTQL2Backend):
+    """Hoisted lowercase values neither overwrite nor drop event fields like fieldA_lower."""
+    rule = SigmaCollection.from_yaml("""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        f: 'ABC.to_lower()'
+        fieldA_lower: X
+        fieldA: Y
+        a.b: Z
+    condition: sel
+""")
+    query = tenzir_backend.convert(rule)[0]
+    event = {"f": "abc.TO_LOWER()", "fieldA_lower": "x", "fieldA": "y", "a": {"b": "z"}}
+    result = subprocess.run(
+        [*TENZIR_COMMAND, f"from {json.dumps(event)}\n{query}\nwrite_json"],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout) == event

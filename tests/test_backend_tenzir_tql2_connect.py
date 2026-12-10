@@ -1067,6 +1067,28 @@ def tenzir_matching_ids(query: str) -> set:
             {1},
             id="keywords-number",
         ),
+        pytest.param(
+            """
+        sel:
+            casefield|endswith|cased:
+                - Case
+                - nomatch
+        condition: sel
+""",
+            {3},
+            id="cased-endswith-list",
+        ),
+        pytest.param(
+            """
+        sel:
+            casefield|endswith|cased:
+                - case
+                - nomatch
+        condition: sel
+""",
+            set(),
+            id="cased-endswith-list-no-match",
+        ),
     ],
 )
 def test_tenzir_query_matches(tenzir_backend: TenzirTQL2Backend, detection: str, expected: set):

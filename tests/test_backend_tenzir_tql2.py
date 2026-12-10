@@ -489,7 +489,7 @@ _LOWER = "where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\n"
         ),
         ("startswith|cased", 'where fieldA?.starts_with("Value")'),
         ("endswith|cased", 'where fieldA?.ends_with("Value")'),
-        ("contains|cased", 'where fieldA?.contains("Value")'),
+        ("contains|cased", 'where "Value" in fieldA?'),
     ],
 )
 def test_tenzir_string_match_modifiers(

@@ -204,9 +204,8 @@ class TenzirTQL2Backend(TextQueryBackend):
     unbound_value_num_expression: ClassVar[str | None] = (
         '"{value}" in this.print_json()'  # Expression for number value not bound to a field as format string with placeholder {value}
     )
-    unbound_value_re_expression: ClassVar[str | None] = (
-        "_=~{value}"  # Expression for regular expression not bound to a field as format string with placeholder {value} and {flag_x} as described for re_expression
-    )
+    # Regular expressions not bound to a field are not supported (see convert_condition_val_re).
+    unbound_value_re_expression: ClassVar[str | None] = None
 
     # Correlations
     correlation_methods: ClassVar[dict[str, str] | None] = {
@@ -923,6 +922,18 @@ every {timespan} {{
         """this.has() takes the field name as string."""
         return cast(str, self.field_not_exists_expression).format(
             field=self._tql_string(cond.field)[1:-1]
+        )
+
+    def convert_condition_val_re(
+        self, cond: ConditionValueExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """
+        TQL has no regular expression search across all fields. Matching against the JSON
+        representation of the event would apply the expression to escaped text, so anchors and
+        escaped characters would not behave as in Sigma.
+        """
+        raise SigmaFeatureNotSupportedByBackendError(
+            "Regular expression keywords are not supported by the backend.", source=cond.source
         )
 
     def convert_condition_val_str(

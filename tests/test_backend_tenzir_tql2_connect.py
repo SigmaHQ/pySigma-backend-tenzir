@@ -1127,3 +1127,29 @@ detection:
     assert result.returncode == 0
     assert json.loads(result.stdout) == {"id": 3}
     assert "warning" not in result.stderr.decode()
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+def test_tenzir_cidr_ipv6(tenzir_backend: TenzirTQL2Backend):
+    rule = SigmaCollection.from_yaml("""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        ip|cidr: fe80::/10
+    condition: sel
+""")
+    query = tenzir_backend.convert(rule)[0]
+    result = subprocess.run(
+        [
+            *TENZIR_COMMAND,
+            f"from {{id: 1, ip: fe80::1}}, {{id: 2, ip: 2001:db8::1}}\n{query}\nselect id\nwrite_json",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout) == {"id": 1}

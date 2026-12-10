@@ -760,10 +760,11 @@ every {timespan} {{
             # was turned into 'token?.' – its trailing '?' was already added in
             # step 1.  We still need to handle standalone field names that have NO
             # dot at all (e.g. 'fieldA' in 'where fieldA != null').
-            # These appear after: 'where ', 'and ', 'or ', 'not ', ' in ', '('
+            # These appear after: 'where ', 'and ', 'or ', 'not ', ' in ', '('. Tokens followed by
+            # ':' are IPv6 literals (f in fe80::/10), not fields.
             result = re.sub(
                 r"(?:(?<=where )|(?<=and )|(?<=or )|(?<=not )|(?<= in )|(?<=\())"
-                r"(\w[\w-]*)(?![\w.(|?-])",
+                r"(\w[\w-]*)(?![\w.(|?:-])",
                 trail_repl,
                 result,
             )

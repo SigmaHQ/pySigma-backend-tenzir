@@ -871,3 +871,21 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_cidr_ipv6_after_in(tenzir_backend: TenzirTQL2Backend):
+    """IPv6 networks after 'in' are no field references and get no optional chaining."""
+    rule = """
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|cidr: fe80::/10
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [
+        "where fieldA? != null\nwhere fieldA? in fe80::/10"
+    ]

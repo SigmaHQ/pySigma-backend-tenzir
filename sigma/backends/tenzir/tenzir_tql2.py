@@ -22,6 +22,7 @@ from sigma.exceptions import SigmaFeatureNotSupportedByBackendError, SigmaValueE
 from sigma.rule import SigmaRule
 from sigma.types import (
     CompareOperators,
+    SigmaCasedString,
     SigmaExists,
     SigmaNull,
     SigmaRegularExpressionFlag,
@@ -539,10 +540,11 @@ every {timespan} {{
 
         Tenzir's to_lower() only accepts strings and yields null for numbers, IPs and
         lists, so it is applied only to string values. Types follow the Sigma rule:
-        numbers and IP addresses are compared as-is, strings are lowercased.
-        Mixed lists are split into one expression per type.
+        numbers and IP addresses are compared as-is, strings are lowercased and case-sensitive
+        strings (|cased) are compared as-is. Mixed lists are split into one expression per type.
         """
         literals: list[tuple[ConditionFieldEqualsValueExpression, str]] = []
+        cased_args: list[ConditionFieldEqualsValueExpression] = []
         string_args: list[ConditionFieldEqualsValueExpression] = []
         for arg in cond.args:
             if not isinstance(arg, ConditionFieldEqualsValueExpression):
@@ -551,27 +553,38 @@ every {timespan} {{
             ip = self._ip_literal(arg.value)
             if ip is not None:
                 literals.append((arg, ip))
+            elif isinstance(arg.value, SigmaCasedString):
+                cased_args.append(arg)
             elif isinstance(arg.value, SigmaString):
                 string_args.append(arg)
             else:
                 literals.append((arg, str(arg.value)))  # numbers etc.: never lowercase
 
-        if literals and string_args:
-            if len(string_args) == 1:
-                string_part = self.convert_condition_field_eq_val(string_args[0], state)
-            else:
-                string_part = self.convert_condition_as_in_expression(
-                    type(cond)(cast(list[Any], string_args), cond.source), state
-                )
+        if sum(1 for group in (literals, cased_args, string_args) if group) > 1:
+            parts = []
+            if literals:
+                parts.append(self._convert_literal_in_expression(literals, cond, state))
+            for group in (cased_args, string_args):
+                if len(group) == 1:
+                    parts.append(str(self.convert_condition_field_eq_val(group[0], state)))
+                elif group:
+                    parts.append(
+                        str(
+                            self.convert_condition_as_in_expression(
+                                type(cond)(cast(list[Any], group), cond.source), state
+                            )
+                        )
+                    )
             joiner = " or " if isinstance(cond, ConditionOR) else " and "
-            parts = [
-                self._convert_literal_in_expression(literals, cond, state),
-                str(string_part),
-            ]
             return (self.group_expression or "({expr})").format(expr=joiner.join(parts))
 
         if literals:
             return self._convert_literal_in_expression(literals, cond, state)
+
+        if cased_args:
+            for arg in cased_args:
+                self._track_field_for_null_check(arg.field, state, arg)
+            return super().convert_condition_as_in_expression(cond, state)
 
         for arg in string_args:
             # Track field for null checks

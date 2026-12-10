@@ -18,6 +18,7 @@ from sigma.conditions import (
 from sigma.conversion.base import TextQueryBackend
 from sigma.conversion.deferred import DeferredQueryExpression
 from sigma.conversion.state import ConversionState
+from sigma.correlations import SigmaCorrelationRule
 from sigma.exceptions import SigmaFeatureNotSupportedByBackendError, SigmaValueError
 from sigma.rule import SigmaRule
 from sigma.types import (
@@ -209,74 +210,8 @@ class TenzirTQL2Backend(TextQueryBackend):
     # Regular expressions not bound to a field are not supported (see convert_condition_val_re).
     unbound_value_re_expression: ClassVar[str | None] = None
 
-    # Correlations
-    correlation_methods: ClassVar[dict[str, str] | None] = {
-        "stats": "Correlation with 'every' command",
-    }
-    default_correlation_method: ClassVar[str] = "stats"
-    default_correlation_query: ClassVar[dict[str, str] | None] = {
-        "stats": "{search}\n{aggregate}\n{condition}"
-    }
-    temporal_correlation_query: ClassVar[dict[str, str] | None] = {
-        "stats": "{search}\n{typing}\n{aggregate}\n{condition}"
-    }
-
-    correlation_search_single_rule_expression: ClassVar[str | None] = "{query}"
-    correlation_search_multi_rule_expression: ClassVar[str | None] = "{queries}"
-    correlation_search_multi_rule_query_expression: ClassVar[str | None] = "({query})"
-    correlation_search_multi_rule_query_expression_joiner: ClassVar[str | None] = " or "
-
-    typing_expression: ClassVar[str | None] = "| eval event_type=case({queries})"
-    typing_rule_query_expression: ClassVar[str | None] = '{query}, "{ruleid}"'
-    typing_rule_query_expression_joiner: ClassVar[str | None] = ", "
-
-    # not yet supported for tenzir because all queries from correlated rules are combined into one query.
-    # correlation_search_field_normalization_expression: ClassVar[str] = " | rename {field} as {alias}"
-    # correlation_search_field_normalization_expression_joiner: ClassVar[str] = ""
-
-    event_count_aggregation_expression: ClassVar[dict[str, str] | None] = {"stats": """
-every {timespan} {{
-  ts = round(time, {timespan})
-  summarize ts, event_count=count_distinct({field}), {groupby}
-}}
-"""}
-    value_count_aggregation_expression: ClassVar[dict[str, str] | None] = {"stats": """
-every {timespan} {{
-  ts = round(time, {timespan})
-  summarize ts, aggr_field=distinct({field}){groupby}
-}}
-"""}
-    temporal_aggregation_expression: ClassVar[dict[str, str] | None] = {
-        "stats": "| eval timebucket=date_trunc({timespan}, @timestamp) | stats event_type_count=count_distinct(event_type){groupby}"
-    }
-
-    timespan_mapping: ClassVar[dict[str, str] | None] = {
-        "s": "s",
-        "m": "min",
-        "h": "h",
-        "d": "d",
-        "w": "w",
-        "M": "mo",
-        "y": "y",
-    }
-
-    referenced_rules_expression: ClassVar[dict[str, str] | None] = {"stats": "{ruleid}"}
-    referenced_rules_expression_joiner: ClassVar[dict[str, str] | None] = {"stats": ","}
-
-    groupby_expression_nofield: ClassVar = {"stats": " "}
-    groupby_expression: ClassVar[dict[str, str] | None] = {"stats": "{fields}"}
-    groupby_field_expression: ClassVar[dict[str, str] | None] = {"stats": "{field}"}
-    groupby_field_expression_joiner: ClassVar[dict[str, str] | None] = {"stats": ", "}
-
-    event_count_condition_expression: ClassVar[dict[str, str] | None] = {
-        "stats": "where event_count {op} {count}"
-    }
-    value_count_condition_expression: ClassVar[dict[str, str] | None] = {
-        "stats": "where length(aggr_field) {op} {count}"
-    }
-    temporal_condition_expression: ClassVar[dict[str, str] | None] = {
-        "stats": "where event_type_count {op} {count}"
-    }
+    # Correlations are not supported (see convert_correlation_rule).
+    correlation_methods: ClassVar[dict[str, str] | None] = None
 
     # Query finalization: appending and concatenating deferred query part
     deferred_start: ClassVar[str | None] = (
@@ -1006,6 +941,22 @@ every {timespan} {{
         """this.has() takes the field name as string."""
         return cast(str, self.field_not_exists_expression).format(
             field=self._tql_string(cond.field)[1:-1]
+        )
+
+    def convert_correlation_rule(
+        self,
+        rule: SigmaCorrelationRule,
+        output_format: str | None = None,
+        method: str | None = None,
+        callback: Any = None,
+    ) -> list[Any]:
+        """
+        Correlation rules are not supported yet. A TQL2 implementation needs time windows per
+        group (e.g. window/summarize), the former templates emitted Splunk syntax and invalid
+        TQL2.
+        """
+        raise SigmaFeatureNotSupportedByBackendError(
+            "Correlation rules are not supported by the backend.", source=rule.source
         )
 
     def convert_condition_val_re(

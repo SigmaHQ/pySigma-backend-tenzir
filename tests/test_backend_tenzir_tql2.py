@@ -771,6 +771,15 @@ def test_tenzir_keywords(tenzir_backend: TenzirTQL2Backend):
     )
 
 
+def test_tenzir_keywords_regex(tenzir_backend: TenzirTQL2Backend):
+    with pytest.raises(SigmaFeatureNotSupportedByBackendError, match="Regular expression keywords"):
+        _convert_detection(
+            tenzir_backend,
+            "                keywords:\n                    '|re': 'fo+'\n"
+            "                condition: keywords",
+        )
+
+
 def test_tenzir_keywords_with_wildcard(tenzir_backend: TenzirTQL2Backend):
     with pytest.raises(SigmaFeatureNotSupportedByBackendError, match="wildcards"):
         _convert_detection(

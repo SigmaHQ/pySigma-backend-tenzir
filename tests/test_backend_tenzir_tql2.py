@@ -871,3 +871,23 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_endswith_list_cased(tenzir_backend: TenzirTQL2Backend):
+    """|cased endswith lists are not optimized into the case-insensitive regex."""
+    rule = """
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|endswith|cased:
+                    - EndA
+                    - EndB
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [
+        'where fieldA?.ends_with("EndA") or fieldA?.ends_with("EndB")'
+    ]

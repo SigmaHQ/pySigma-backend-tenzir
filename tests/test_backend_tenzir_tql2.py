@@ -871,3 +871,34 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_correlation_rule_not_supported(tenzir_backend: TenzirTQL2Backend):
+    rules = SigmaCollection.from_yaml("""
+title: Base rule
+name: base_rule
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        fieldA: value
+    condition: sel
+---
+title: Correlation
+status: test
+correlation:
+    type: event_count
+    rules:
+        - base_rule
+    group-by:
+        - fieldB
+    timespan: 5m
+    condition:
+        gte: 10
+""")
+    with pytest.raises(
+        SigmaFeatureNotSupportedByBackendError, match="Correlation rules are not supported"
+    ):
+        tenzir_backend.convert(rules)

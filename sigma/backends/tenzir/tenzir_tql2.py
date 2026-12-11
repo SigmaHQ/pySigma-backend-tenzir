@@ -183,7 +183,8 @@ class TenzirTQL2Backend(TextQueryBackend):
 
     # Field value in list, e.g. "field in (value list)" or "field containsall (value list)"
     convert_or_as_in: ClassVar[bool] = True  # Convert OR as in-expression
-    convert_and_as_in: ClassVar[bool] = True  # Convert AND as in-expression
+    # TQL has no operator for "list contains all values", |all lists are converted into AND.
+    convert_and_as_in: ClassVar[bool] = False
     in_expressions_allow_wildcards: ClassVar[bool] = (
         False  # Values in list can contain wildcards. If set to False (default) only plain values are converted into in-expressions.
     )
@@ -193,9 +194,7 @@ class TenzirTQL2Backend(TextQueryBackend):
     or_in_operator: ClassVar[str | None] = (
         "in"  # Operator used to convert OR into in-expressions. Must be set if convert_or_as_in is set
     )
-    and_in_operator: ClassVar[str | None] = (
-        "contains-all"  # Operator used to convert AND into in-expressions. Must be set if convert_and_as_in is set
-    )
+    and_in_operator: ClassVar[str | None] = None
     list_separator: ClassVar[str | None] = ", "  # List element separator
 
     # Value not bound to a field (keywords): searched in the JSON representation of the event.
@@ -518,16 +517,12 @@ every {timespan} {{
         field = self.escape_and_quote_field(literals[0][0].field)
         if len(literals) == 1:
             return f"{field}{self.eq_token}{literals[0][1]}"
-        if (
-            self.field_in_list_expression is None
-            or self.list_separator is None
-            or self.or_in_operator is None
-            or self.and_in_operator is None
-        ):
+        op = self.or_in_operator if isinstance(cond, ConditionOR) else self.and_in_operator
+        if self.field_in_list_expression is None or self.list_separator is None or op is None:
             raise NotImplementedError("Field in list expressions are not supported by the backend")
         return self.field_in_list_expression.format(
             field=field,
-            op=self.or_in_operator if isinstance(cond, ConditionOR) else self.and_in_operator,
+            op=op,
             list=self.list_separator.join(literal for _, literal in literals),
         )
 

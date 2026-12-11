@@ -871,3 +871,21 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_line_breaks_and_tabs_escaped(tenzir_backend: TenzirTQL2Backend):
+    rule = """
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|cased: "a\\tb\\nc\\rd"
+                fieldB|re: "x\\ny"
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [
+        'where fieldB? != null\nwhere fieldA? == "a\\tb\\nc\\rd" and fieldB?.match_regex("x\\ny")'
+    ]

@@ -24,6 +24,7 @@ from sigma.types import (
     CompareOperators,
     SigmaExists,
     SigmaNull,
+    SigmaRegularExpression,
     SigmaRegularExpressionFlag,
     SigmaString,
     SpecialChars,
@@ -633,10 +634,21 @@ every {timespan} {{
             return False  # endswith
         return not (starts and ends and not value[1:-1].contains_special())
 
-    @staticmethod
-    def _tql_string_content(text: str) -> str:
+    # Line breaks and tabs are written as escape sequences instead of raw characters, so the
+    # generated queries keep one string literal per line.
+    _CONTROL_CHAR_ESCAPES: ClassVar[dict[str, str]] = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+    @classmethod
+    def _escape_control_chars(cls, text: str) -> str:
+        """Replace line breaks and tabs in TQL string content with escape sequences."""
+        for char, escaped in cls._CONTROL_CHAR_ESCAPES.items():
+            text = text.replace(char, escaped)
+        return text
+
+    @classmethod
+    def _tql_string_content(cls, text: str) -> str:
         """Escape a string for use inside a double-quoted TQL string literal."""
-        return text.replace("\\", "\\\\").replace('"', '\\"')
+        return cls._escape_control_chars(text.replace("\\", "\\\\").replace('"', '\\"'))
 
     def _convert_wildcard_regex(
         self, cond: ConditionFieldEqualsValueExpression, expression: str
@@ -669,7 +681,14 @@ every {timespan} {{
             add_escaped=self.str_quote + self.add_escaped,
             filter_chars=self.filter_chars,
         )
+        converted = self._escape_control_chars(converted)
         return self.quote_string(converted) if self.decide_string_quoting(s) else converted
+
+    def convert_value_re(
+        self, r: SigmaRegularExpression, state: ConversionState
+    ) -> str | DeferredQueryExpression:
+        """Regular expressions are TQL string literals: line breaks and tabs are escaped."""
+        return self._escape_control_chars(cast(str, super().convert_value_re(r, state)))
 
     # TQL2 keywords and method names that must never receive optional-chaining '?'
     _TQLKW: ClassVar[frozenset] = frozenset(
@@ -921,10 +940,10 @@ every {timespan} {{
     def finalize_output_default(self, queries: list[Any]) -> Any:
         return list(queries)
 
-    @staticmethod
-    def _tql_string(text: str) -> str:
+    @classmethod
+    def _tql_string(cls, text: str) -> str:
         """Return text as double-quoted TQL string literal."""
-        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return '"' + cls._tql_string_content(text) + '"'
 
     # Identifiers that can be written as plain TQL field path segments.
     _FIELD_SEGMENT_PATTERN: ClassVar[Pattern] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

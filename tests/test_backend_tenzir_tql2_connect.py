@@ -1083,3 +1083,34 @@ detection:
 """)
     query = tenzir_backend.convert(rule)[0]
     assert tenzir_matching_ids(query) == expected
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+def test_tenzir_former_keyword_fields_without_warnings(tenzir_backend: TenzirTQL2Backend):
+    """Fields named like TQL functions (time, length) are accessed with '?' (no warnings)."""
+    rule = SigmaCollection.from_yaml("""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        time|gt: 5
+    filter:
+        length: 3
+    condition: sel and not filter
+""")
+    query = tenzir_backend.convert(rule)[0]
+    events = [{"id": 1, "time": 7}, {"id": 2, "time": 7, "length": 3}, {"id": 3}]
+    result = subprocess.run(
+        [
+            *TENZIR_COMMAND,
+            f"from {', '.join(json.dumps(e) for e in events)}\n{query}\nselect id\nwrite_json",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout) == {"id": 1}
+    assert "warning" not in result.stderr.decode()

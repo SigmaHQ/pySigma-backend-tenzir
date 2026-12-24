@@ -871,3 +871,25 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_optional_chaining_for_former_keyword_fields(tenzir_backend: TenzirTQL2Backend):
+    """Field names like time, ts or length get optional chaining like any other field."""
+    rule = """
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                time|gt: 5
+                ts.x: 1
+                length: 3
+                has.y: 2
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [
+        "where has?.y? != null and length? != null and time? != null and ts?.x? != null\n"
+        "where time?>5 and ts?.x? == 1 and length? == 3 and has?.y? == 2"
+    ]

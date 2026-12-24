@@ -278,17 +278,6 @@ every {timespan} {{
         "stats": "where event_type_count {op} {count}"
     }
 
-    # Query finalization: appending and concatenating deferred query part
-    deferred_start: ClassVar[str | None] = (
-        "\n| "  # String used as separator between main query and deferred parts
-    )
-    deferred_separator: ClassVar[str | None] = (
-        "\n| "  # String used to join multiple deferred query parts
-    )
-    deferred_only_query: ClassVar[str] = (
-        "*"  # String used as query if final query only contains deferred expression
-    )
-
     # Enable field existence checks for all field-to-value conversions
     # add_field_null_check: ClassVar[bool] = False
     add_field_null_check: ClassVar[bool] = True
@@ -671,40 +660,10 @@ every {timespan} {{
         )
         return self.quote_string(converted) if self.decide_string_quoting(s) else converted
 
-    # TQL2 keywords and method names that must never receive optional-chaining '?'
+    # TQL2 keywords that must never receive optional-chaining '?'. Method names don't need to be
+    # listed, they are followed by '(' and therefore never treated as field references.
     _TQLKW: ClassVar[frozenset] = frozenset(
-        {
-            "where",
-            "this",
-            "and",
-            "or",
-            "not",
-            "else",
-            "null",
-            "true",
-            "false",
-            "in",
-            "every",
-            "summarize",
-            "eval",
-            "case",
-            "event_type",
-            "event_count",
-            "aggr_field",
-            "ts",
-            "to_lower",
-            "ends_with",
-            "starts_with",
-            "match_regex",
-            "has",
-            "contains",
-            "count_distinct",
-            "distinct",
-            "round",
-            "time",
-            "date_trunc",
-            "length",
-        }
+        {"where", "this", "and", "or", "not", "else", "null", "true", "false", "in"}
     )
 
     @classmethod
@@ -721,7 +680,7 @@ every {timespan} {{
         - A trailing '?' is appended to the last field segment of a path when it
           is not immediately followed by '(' (i.e. it is a plain field reference,
           not a method call).
-        - TQL2 keywords and built-in method names are never modified.
+        - TQL2 keywords and method calls are never modified.
         - Substitutions are only performed outside of double-quoted string literals
           to avoid corrupting values.
         """

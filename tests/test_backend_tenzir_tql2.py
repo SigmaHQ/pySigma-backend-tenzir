@@ -871,3 +871,23 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+def test_tenzir_value_list_cased(tenzir_backend: TenzirTQL2Backend):
+    """|cased value lists are compared as-is, without to_lower()."""
+    rule = """
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|cased:
+                    - ValueA
+                    - ValueB
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [
+        'where fieldA? != null\nwhere fieldA? in ["ValueA", "ValueB"]'
+    ]

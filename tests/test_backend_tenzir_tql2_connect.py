@@ -1067,6 +1067,17 @@ def tenzir_matching_ids(query: str) -> set:
             {1},
             id="keywords-number",
         ),
+        pytest.param(
+            """
+        sel:
+            fieldA|all:
+                - valueA
+                - VALUEA
+        condition: sel
+""",
+            {1, 2, 4},
+            id="all-value-list",
+        ),
     ],
 )
 def test_tenzir_query_matches(tenzir_backend: TenzirTQL2Backend, detection: str, expected: set):

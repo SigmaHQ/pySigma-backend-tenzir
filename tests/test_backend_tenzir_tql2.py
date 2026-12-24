@@ -871,3 +871,31 @@ def test_tenzir_field_name_quoting_no_to_lower_hoisting(tenzir_backend: TenzirTQ
     assert query == (
         'where this["Image-Name"]? != null\nwhere this["Image-Name"]?.to_lower() == "x"'
     )
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        (
+            "['ValueA', 'ValueB']",
+            'where fieldA? != null\nfieldA_lower = fieldA?.to_lower()\nwhere fieldA_lower == "valuea" and fieldA_lower == "valueb"\ndrop fieldA_lower',
+        ),
+        ("[1, 2]", "where fieldA? != null\nwhere fieldA? == 1 and fieldA? == 2"),
+    ],
+)
+def test_tenzir_all_modifier_value_list(
+    tenzir_backend: TenzirTQL2Backend, values: str, expected: str
+):
+    """TQL has no contains-all operator, |all lists are converted into AND."""
+    rule = f"""
+        title: Test
+        status: test
+        logsource:
+            category: test_category
+            product: test_product
+        detection:
+            sel:
+                fieldA|all: {values}
+            condition: sel
+    """
+    assert tenzir_backend.convert(SigmaCollection.from_yaml(rule)) == [expected]

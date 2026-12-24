@@ -22,6 +22,7 @@ from sigma.exceptions import SigmaFeatureNotSupportedByBackendError, SigmaValueE
 from sigma.rule import SigmaRule
 from sigma.types import (
     CompareOperators,
+    SigmaCasedString,
     SigmaExists,
     SigmaNull,
     SigmaRegularExpressionFlag,
@@ -385,8 +386,12 @@ every {timespan} {{
         self._null_checked_fields(state).add(field)
 
     def _is_endswith_expression(self, arg: ConditionFieldEqualsValueExpression) -> bool:
-        """Check if an argument is an endswith expression (value starts with wildcard)."""
-        if not isinstance(arg.value, SigmaString):
+        """
+        Check if an argument is a case-insensitive endswith expression (value starts with
+        wildcard). Case-sensitive values (|cased) are not optimized into the case-insensitive
+        regex.
+        """
+        if not isinstance(arg.value, SigmaString) or isinstance(arg.value, SigmaCasedString):
             return False
         from sigma.types import SpecialChars
 

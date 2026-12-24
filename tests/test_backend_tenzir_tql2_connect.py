@@ -1083,3 +1083,49 @@ detection:
 """)
     query = tenzir_backend.convert(rule)[0]
     assert tenzir_matching_ids(query) == expected
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+@pytest.mark.parametrize(
+    "detection",
+    [
+        'f: "line1\\nline2"',
+        'f|contains: "1\\nli"',
+        'f|cased: "line1\\nline2"',
+        'f|re: "^line1\\nline2$"',
+        'f|endswith: ["1\\nline2", "nomatch"]',
+        'f: "line*\\nline?"',
+        'g: "a\\tb"',
+        'g|contains|cased: "\\tb"',
+    ],
+)
+def test_tenzir_line_breaks_and_tabs(tenzir_backend: TenzirTQL2Backend, detection: str):
+    """Line breaks and tabs in values are escaped and match the event values."""
+    rule = SigmaCollection.from_yaml(f"""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        {detection}
+    condition: sel
+""")
+    query = tenzir_backend.convert(rule)[0]
+    assert "\t" not in query
+    assert all(line.count('"') % 2 == 0 for line in query.split("\n"))
+    events = [
+        {"id": 1, "f": "line1\nline2", "g": "a\tb"},
+        {"id": 2, "f": "line1 line2", "g": "a b"},
+    ]
+    result = subprocess.run(
+        [
+            *TENZIR_COMMAND,
+            f"from {', '.join(json.dumps(e) for e in events)}\n{query}\nselect id\nwrite_json",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout) == {"id": 1}

@@ -1067,6 +1067,24 @@ def tenzir_matching_ids(query: str) -> set:
             {1},
             id="keywords-number",
         ),
+        pytest.param(
+            """
+        sel:
+            casefield|contains|cased: edCa
+        condition: sel
+""",
+            {3},
+            id="cased-contains",
+        ),
+        pytest.param(
+            """
+        sel:
+            casefield|contains|cased: edca
+        condition: sel
+""",
+            set(),
+            id="cased-contains-no-match",
+        ),
     ],
 )
 def test_tenzir_query_matches(tenzir_backend: TenzirTQL2Backend, detection: str, expected: set):
@@ -1083,3 +1101,55 @@ detection:
 """)
     query = tenzir_backend.convert(rule)[0]
     assert tenzir_matching_ids(query) == expected
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+def test_tenzir_cased_contains_without_warnings(tenzir_backend: TenzirTQL2Backend):
+    """|cased|contains uses no deprecated function and no field access without '?'."""
+    rule = SigmaCollection.from_yaml("""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        casefield|contains|cased: edCa
+    condition: sel
+""")
+    query = tenzir_backend.convert(rule)[0]
+    events = ", ".join(json.dumps(event) for event in MATCH_TEST_DATA)
+    result = subprocess.run(
+        [*TENZIR_COMMAND, f"from {events}\n{query}\nselect id\nwrite_json"],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {"id": 3}
+    assert "warning" not in result.stderr.decode()
+
+
+@pytest.mark.skipif(not TENZIR_AVAILABLE and not TENZIR_REQUIRED, reason="Tenzir not available")
+def test_tenzir_cidr_ipv6(tenzir_backend: TenzirTQL2Backend):
+    rule = SigmaCollection.from_yaml("""
+title: Test
+status: test
+logsource:
+    category: test_category
+    product: test_product
+detection:
+    sel:
+        ip|cidr: fe80::/10
+    condition: sel
+""")
+    query = tenzir_backend.convert(rule)[0]
+    result = subprocess.run(
+        [
+            *TENZIR_COMMAND,
+            f"from {{id: 1, ip: fe80::1}}, {{id: 2, ip: 2001:db8::1}}\n{query}\nselect id\nwrite_json",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout) == {"id": 1}

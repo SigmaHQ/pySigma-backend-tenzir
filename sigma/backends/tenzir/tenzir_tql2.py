@@ -799,25 +799,30 @@ every {timespan} {{
 
         return "".join(f"{part}?." for part in parts[:-1]) + f"{parts[-1]}?"
 
-    @staticmethod
-    def _make_to_lower_alias(field_expr: str) -> str:
+    # Lowercased field values are computed once into this record and dropped after the filter.
+    # The name is reserved: an event field with this name is overwritten and dropped.
+    _TO_LOWER_RECORD: ClassVar[str] = "_sigma_lower"
+    # Plain (optional-chaining) field path followed by .to_lower(), not part of a longer path.
+    _TO_LOWER_PATTERN: ClassVar[Pattern] = re.compile(
+        r"(?<![\w?.\]])\w+(?:\?\.\w+)*\??\.to_lower\(\)"
+    )
+    # Double-quoted TQL string literals, which may contain escaped characters such as \" or \\.
+    _STRING_LITERAL_PATTERN: ClassVar[Pattern] = re.compile(r'("(?:[^"\\]|\\.)*")')
+
+    @classmethod
+    def _to_lower_alias(cls, field_expr: str) -> tuple[str, str]:
         """
-        Derive a flat alias name from an optional-chaining field expression ending in
-        '.to_lower()'.  E.g.:
-            'fieldA?.to_lower()'                       -> 'fieldA_lower'
-            'http_request?.url?.hostname?.to_lower()'  -> 'http_request.url.hostname_lower'
+        Return the record key and the access expression for the lowercased value of an
+        optional-chaining field expression ending in '.to_lower()'. The key is the field path,
+        so different fields never share an alias. E.g.:
+            'fieldA?.to_lower()'               -> ('fieldA', '_sigma_lower.fieldA')
+            'http_request?.url?.to_lower()'    -> ('"http_request.url"', '_sigma_lower["http_request.url"]')
         """
-        # Strip the trailing .to_lower() (and optional preceding '?')
-        path = re.sub(r"[?]?\.to_lower\(\)$", "", field_expr)
-        # Normalise optional-chaining dots to plain dots
-        path = path.replace("?.", ".")
-        # Strip any remaining trailing '?' (bare field reference)
-        path = path.rstrip("?")
-        # Append _lower to the last segment
+        path = re.sub(r"[?]?\.to_lower\(\)$", "", field_expr).replace("?.", ".").rstrip("?")
         if "." in path:
-            prefix, _, last = path.rpartition(".")
-            return f"{prefix}.{last}_lower"
-        return f"{path}_lower"
+            key = cls._tql_string(path)
+            return key, f"{cls._TO_LOWER_RECORD}[{key}]"
+        return path, f"{cls._TO_LOWER_RECORD}.{path}"
 
     def finalize_query_default(
         self, rule: SigmaRule, query: str, index: int, state: ConversionState
@@ -838,38 +843,27 @@ every {timespan} {{
         # Build the main query with optional chaining
         main_query = self._add_optional_chaining(f"where {query}")
 
-        # Hoist every X?.to_lower() call into a named alias for performance.
-        # Pattern matches an optional-chaining field path ending in .to_lower().
-        to_lower_pattern = re.compile(r"[\w]+(?:[?]\.\w+)*[?]?\.to_lower\(\)")
-        seen: dict[str, str] = {}  # field_expr -> alias (ordered by first appearance)
-        for m in to_lower_pattern.finditer(main_query):
-            expr = m.group(0)
-            if expr not in seen:
-                seen[expr] = self._make_to_lower_alias(expr)
+        # Hoist every X?.to_lower() call into one record so each field is lowercased only once.
+        # String literals (values, regular expressions) are left unchanged.
+        parts = self._STRING_LITERAL_PATTERN.split(main_query)
+        seen: dict[str, tuple[str, str]] = {}  # field_expr -> (key, access), first appearance
+        for part in parts[::2]:
+            for m in self._TO_LOWER_PATTERN.finditer(part):
+                seen.setdefault(m.group(0), self._to_lower_alias(m.group(0)))
+        rewritten = "".join(
+            part if i % 2 else self._TO_LOWER_PATTERN.sub(lambda m: seen[m.group(0)][1], part)
+            for i, part in enumerate(parts)
+        )
 
-        # Build preamble assignment lines (lhs uses plain dotted path, rhs the original expr)
-        assignment_lines = []
-        if seen:
-            assignment_lines = [f"{alias} = {expr}" for expr, alias in seen.items()]
-
-        # Replace every occurrence of each to_lower() expression in the query.
-        # Longer expressions first to avoid partial replacements.
-        rewritten = main_query
-        for expr in sorted(seen, key=len, reverse=True):
-            alias = seen[expr]
-            rewritten = rewritten.replace(expr, alias)
-
-        # Build drop line
-        drop_line = ""
-        if seen:
-            drop_fields = ", ".join(seen.values())
-            drop_line = f"drop {drop_fields}"
-
-        # Assemble final query: null_checks → assignments → query → drop
+        # Assemble final query: null_checks → assignment → query → drop
         # The null checks come first so to_lower() is never evaluated on null fields.
-        result_lines = null_check_lines + assignment_lines + [rewritten]
-        if drop_line:
-            result_lines.append(drop_line)
+        result_lines = null_check_lines
+        if seen:
+            record = ", ".join(f"{key}: {expr}" for expr, (key, _) in seen.items())
+            result_lines.append(f"{self._TO_LOWER_RECORD} = {{{record}}}")
+        result_lines.append(rewritten)
+        if seen:
+            result_lines.append(f"drop {self._TO_LOWER_RECORD}")
 
         return "\n".join(result_lines)
 

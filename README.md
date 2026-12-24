@@ -62,7 +62,11 @@ Any type conversion of the data belongs in a preceding pipeline, not in the back
 | `\|cidr` | `src_ip in 10.0.0.0/8` |
 
 Lists with mixed types are split by type, e.g. `[4624, 'abc']` becomes
-`(EventID == 4624 or EventID_lower == "abc")`.
+`(EventID == 4624 or _sigma_lower.EventID == "abc")`.
+
+Lowercased field values are computed once per query into the record `_sigma_lower`
+(`_sigma_lower = {EventID: EventID?.to_lower()}`), which is dropped after the filter. The field
+name `_sigma_lower` is reserved: an event field with this name is overwritten and dropped.
 
 IP detection uses only pure string parsing from Python's standard library
 (`ipaddress`). No sockets, DNS or network access of any kind is performed.

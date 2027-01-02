@@ -60,6 +60,14 @@ class TenzirTQL2Backend(TextQueryBackend):
     or_token: ClassVar[str] = "or"
     and_token: ClassVar[str] = "and"
     not_token: ClassVar[str] = "not"
+    # Most TQL functions and operators yield null instead of false for missing fields or values
+    # of another type, e.g. f.ends_with(…), "x" in f or f > 5. not null is null and where drops
+    # events with null, so the negated expression falls back to false with else: events without
+    # the field match the negation like in Sigma.
+    not_expression: ClassVar[str] = (
+        "{backend.not_token}{backend.token_separator}({expr} else false)"
+    )
+    not_group_operand: ClassVar[bool] = True  # not ((a == b) else false)
     eq_token: ClassVar[str] = " == "  # Token inserted between field and value (without separator)
 
     # String output
@@ -445,26 +453,6 @@ every {timespan} {{
         # Return match_regex expression
         return f'{self.escape_and_quote_field(field)}{chaining}match_regex("(?i){pattern}")'
 
-    def convert_condition_not(
-        self, cond: ConditionNOT, state: ConversionState
-    ) -> str | DeferredQueryExpression | None:
-        """
-        Most TQL functions and operators yield null instead of false for missing fields or values
-        of another type, e.g. f.ends_with(…), "x" in f or f > 5. not null is null and where drops
-        events with null, so the negated expression falls back to false with else: events without
-        the field match the negation like in Sigma.
-        """
-        converted = super().convert_condition_not(cond, state)
-        if not isinstance(converted, str):
-            return converted
-        prefix = self.not_token + self.token_separator
-        if not converted.startswith(prefix):  # pragma: no cover
-            return converted
-        expr = converted[len(prefix) :]
-        if cond.args[0].__class__ not in self.precedence:  # not already grouped
-            expr = (self.group_expression or "({expr})").format(expr=expr)
-        return f"{prefix}({expr} else false)"
-
     def convert_condition_or(
         self, cond: ConditionOR, state: ConversionState
     ) -> str | DeferredQueryExpression | None:
@@ -608,14 +596,6 @@ every {timespan} {{
             value = super().convert_condition_field_eq_val_str(cond, state)
         self._track_field_for_null_check(original_field, state, cond)
         return value
-
-    def convert_condition_field_eq_val_str_case_sensitive(
-        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
-    ) -> str | DeferredQueryExpression:
-        """Conversion of case-sensitive field = string value expressions"""
-        if self._needs_wildcard_regex(cond.value):
-            return self._convert_wildcard_regex(cond, self.case_sensitive_wildcard_match_expression)
-        return super().convert_condition_field_eq_val_str_case_sensitive(cond, state)
 
     @staticmethod
     def _needs_wildcard_regex(value: Any) -> bool:
